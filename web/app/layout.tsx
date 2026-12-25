@@ -18,10 +18,8 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${familjen.variable} ${notoTamil.variable} antialiased`}>
-      <body className="min-h-dvh">
-        {/* Phone first: one column, at most a large phone wide, centred on bigger screens. */}
-        <div className="screen-column mx-auto flex min-h-dvh w-full max-w-md flex-col bg-white">{children}</div>
-      </body>
+      {/* Each page chooses its frame: the phone column (components/Phone.tsx), or a website or laptop screen. */}
+      <body className="min-h-dvh">{children}</body>
     </html>
   );
 }

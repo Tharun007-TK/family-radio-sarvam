@@ -11,6 +11,8 @@
   --color-paper: #f6f4ef;
   --font-sans: var(--font-familjen), system-ui, sans-serif;
   --font-indic: var(--font-noto-tamil), var(--font-familjen), sans-serif;
+  /* Mixed lines: Latin letters in Familjen Grotesk, Tamil letters fall through to Noto Sans Tamil. */
+  --font-mixed: var(--font-familjen), var(--font-noto-tamil), sans-serif;
 }
 
 html {
@@ -73,4 +75,9 @@ h2 {
   .dial-turn {
     transition: none;
   }
+}
+
+/* A laptop screen from design/: scaled so the 1280 x 800 drawing fits the window. */
+.laptop-frame {
+  --lp: min(calc(100vw / 1280), calc(100dvh / 800));
 }

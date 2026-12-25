@@ -3,6 +3,7 @@
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Coil } from "@/components/Coil";
+import { Phone } from "@/components/Phone";
 import { COLORS, dp } from "@/lib/design";
 import { Button, ErrorText, Field, TextLink, Waking, inputClass } from "@/components/ui";
 import { LANGUAGES, OfflineError, api, getToken, setListenIn, setToken, type Joined, type ShowLanguage } from "@/lib/api";
@@ -86,8 +87,10 @@ function JoinForm() {
 export default function JoinPage() {
   // useSearchParams needs a Suspense boundary.
   return (
-    <Suspense>
-      <JoinForm />
-    </Suspense>
+    <Phone>
+      <Suspense>
+        <JoinForm />
+      </Suspense>
+    </Phone>
   );
 }

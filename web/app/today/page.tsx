@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Coil, turnsFor } from "@/components/Coil";
 import { MeGate } from "@/components/MeGate";
+import { Phone } from "@/components/Phone";
 import { Recorder } from "@/components/Recorder";
 import { Arrow } from "@/components/ui";
 import { COLORS, dp } from "@/lib/design";
@@ -78,72 +79,139 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
 
   if (recording) {
     return (
-      <Recorder
-        onClose={() => setRecording(false)}
-        onSent={async () => {
-          setRecording(false);
-          await reload();
-        }}
-      />
+      <Phone>
+        <Recorder
+          onClose={() => setRecording(false)}
+          onSent={async () => {
+            setRecording(false);
+            await reload();
+          }}
+        />
+      </Phone>
     );
   }
 
   if (speakers.length === 0) {
     return (
-      <main className="relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-white px-6 pb-7 pt-6 text-ink">
-        {/* One short arc: nobody has spoken yet. */}
-        <Coil color={COLORS.kumkum} turns={1} at={{ left: -432, top: 146, size: 1100 }} />
-        <header className="relative flex items-center justify-between">
-          <h1 className="font-semibold tracking-[-0.04em]" style={{ fontSize: dp(64), lineHeight: 0.9 }}>Today</h1>
-          <Link href="/family" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
-            Family
-          </Link>
-        </header>
-        <h2 className="relative mt-[72px] font-semibold tracking-[-0.04em]" style={{ fontSize: dp(40), lineHeight: 0.95 }}>
-          It&apos;s quiet in here.
-        </h2>
-        <p className="relative mt-4 text-[19px] leading-[1.4]">Be the first to speak. The show begins with one voice.</p>
-        <button type="button" onClick={() => setRecording(true)}
-          className="relative mt-auto flex min-h-[84px] w-full items-center justify-between bg-kumkum px-[22px] text-2xl font-semibold text-white">
-          <span>Speak first</span>
-          <Arrow />
-        </button>
-      </main>
+      <Phone>
+        <main className="relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-white px-6 pb-7 pt-6 text-ink">
+          {/* One short arc: nobody has spoken yet. */}
+          <Coil color={COLORS.kumkum} turns={1} at={{ left: -432, top: 146, size: 1100 }} />
+          <header className="relative flex items-center justify-between">
+            <h1 className="font-semibold tracking-[-0.04em]" style={{ fontSize: dp(64), lineHeight: 0.9 }}>Today</h1>
+            <Link href="/family" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
+              Family
+            </Link>
+          </header>
+          <h2 className="relative mt-[72px] font-semibold tracking-[-0.04em]" style={{ fontSize: dp(40), lineHeight: 0.95 }}>
+            It&apos;s quiet in here.
+          </h2>
+          <p className="relative mt-4 text-[19px] leading-[1.4]">Be the first to speak. The show begins with one voice.</p>
+          <button type="button" onClick={() => setRecording(true)}
+            className="relative mt-auto flex min-h-[84px] w-full items-center justify-between bg-kumkum px-[22px] text-2xl font-semibold text-white">
+            <span>Speak first</span>
+            <Arrow />
+          </button>
+        </main>
+      </Phone>
     );
   }
 
+  const speak = () => setRecording(true);
+  // Two drawings of the same screen, one shown at a time: the phone screen, and from 1024 px the laptop screen.
   return (
-    <main className="flex min-h-dvh flex-1 flex-col bg-white text-ink">
-      <header className="flex items-end justify-between gap-4 px-6 pb-4 pt-5">
-        <h1 className="font-semibold tracking-[-0.04em]" style={{ fontSize: dp(64), lineHeight: 0.9 }}>Today</h1>
-        <p className="text-right text-base leading-[1.25]">
-          {speakers.length} of {me.members.length} have spoken<br />
-          <Link href="/family" className="inline-flex min-h-[44px] items-center font-semibold underline underline-offset-4">
+    <>
+      <Phone className="lg:hidden">
+        <main className="flex min-h-dvh flex-1 flex-col bg-white text-ink">
+          <header className="flex items-end justify-between gap-4 px-6 pb-4 pt-5">
+            <h1 className="font-semibold tracking-[-0.04em]" style={{ fontSize: dp(64), lineHeight: 0.9 }}>Today</h1>
+            <p className="text-right text-base leading-[1.25]">
+              {speakers.length} of {me.members.length} have spoken<br />
+              <Link href="/family" className="inline-flex min-h-[44px] items-center font-semibold underline underline-offset-4">
+                {me.family.name}
+              </Link>
+            </p>
+          </header>
+
+          <ul>
+            {speakers.map((s, i) => <SpeakerBand key={s.id} speaker={s} index={i} mine={s.id === me.member.id} />)}
+          </ul>
+
+          <footer className="flex flex-1 flex-col justify-between gap-5 px-6 pb-6 pt-[18px]">
+            {!iSpoke ? (
+              <p className="text-[28px] font-semibold leading-[1.1] tracking-[-0.03em]">Waiting to hear from you.</p>
+            ) : <span />}
+            <div className="grid grid-cols-2 gap-[10px]">
+              <button type="button" onClick={speak}
+                className="flex min-h-[72px] items-center justify-between bg-kumkum px-[18px] text-[20px] font-semibold text-white">
+                <span>Speak</span>
+                <SpeakIcon />
+              </button>
+              <Link href="/show" className="flex min-h-[72px] items-center justify-between bg-ink px-[18px] text-[20px] font-semibold text-white">
+                <span>Listen</span>
+                <PlayIcon />
+              </Link>
+            </div>
+          </footer>
+        </main>
+      </Phone>
+      <LaptopToday me={me} speakers={speakers} iSpoke={iSpoke} onSpeak={speak} />
+    </>
+  );
+}
+
+/** The laptop screen: one column per person, as wide as they spoke long, then Speak and Listen. */
+function LaptopToday({ me, speakers, iSpoke, onSpeak }: {
+  me: Me; speakers: Speaker[]; iSpoke: boolean; onSpeak: () => void;
+}) {
+  const big = "flex min-h-[84px] items-center justify-between gap-[18px] px-[22px] text-2xl font-semibold text-white";
+  return (
+    <main className="hidden h-dvh min-h-[600px] flex-col overflow-hidden bg-white text-ink lg:flex">
+      <header className="flex items-end justify-between px-10 pb-[26px] pt-7">
+        <h1 className="text-[104px] font-semibold leading-[0.82] tracking-[-0.04em]">Today</h1>
+        <div className="flex items-center gap-8">
+          <p className="text-lg">{speakers.length} of {me.members.length} have spoken</p>
+          <Link href="/family" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
             {me.family.name}
           </Link>
-        </p>
-      </header>
-
-      <ul>
-        {speakers.map((s, i) => <SpeakerBand key={s.id} speaker={s} index={i} mine={s.id === me.member.id} />)}
-      </ul>
-
-      <footer className="flex flex-1 flex-col justify-between gap-5 px-6 pb-6 pt-[18px]">
-        {!iSpoke ? (
-          <p className="text-[28px] font-semibold leading-[1.1] tracking-[-0.03em]">Waiting to hear from you.</p>
-        ) : <span />}
-        <div className="grid grid-cols-2 gap-[10px]">
-          <button type="button" onClick={() => setRecording(true)}
-            className="flex min-h-[72px] items-center justify-between bg-kumkum px-[18px] text-[20px] font-semibold text-white">
-            <span>Speak</span>
-            <SpeakIcon />
-          </button>
-          <Link href="/show" className="flex min-h-[72px] items-center justify-between bg-ink px-[18px] text-[20px] font-semibold text-white">
-            <span>Listen</span>
-            <PlayIcon />
-          </Link>
         </div>
-      </footer>
+      </header>
+      <div className="flex flex-1">
+        <ul className="flex flex-[1_1_0] min-w-0" style={{ flexGrow: speakers.reduce((t, s) => t + Math.max(s.seconds, 6), 0) }}>
+          {speakers.map((s, i) => {
+            const band = BANDS[i % BANDS.length];
+            return (
+              <li key={s.id} className={`relative flex min-w-0 flex-col justify-between overflow-hidden p-6 ${band.bg}`}
+                style={{ flex: `${Math.max(s.seconds, 6)} 1 0px` }}>
+                <Coil color={band.coil} turns={turnsFor(s.seconds)}
+                  style={{ position: "absolute", left: 8, top: 110, width: Math.max(300, s.seconds * 22), height: Math.max(300, s.seconds * 22) }} />
+                <h2 className="relative text-[44px] font-semibold leading-[0.95] tracking-[-0.04em] [overflow-wrap:anywhere]">
+                  {s.name}{s.id === me.member.id ? ", you" : ""}
+                </h2>
+                <div className="relative text-[19px] leading-[1.4]">
+                  <p className="font-semibold">{Math.round(s.seconds)} seconds</p>
+                  <p>{joinWords(s.languages)}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="flex min-w-[300px] flex-col justify-between pb-8 pl-6 pr-10 pt-6" style={{ flex: "13 1 0px" }}>
+          {!iSpoke ? (
+            <p className="text-[44px] font-semibold leading-[0.95] tracking-[-0.04em]">Waiting to hear from you.</p>
+          ) : <span />}
+          <div className="flex flex-col gap-[10px]">
+            <button type="button" onClick={onSpeak} className={`${big} bg-kumkum`}>
+              <span>Speak</span>
+              <Arrow />
+            </button>
+            <Link href="/show" className={`${big} bg-ink`}>
+              <span>Listen</span>
+              <Arrow />
+            </Link>
+          </div>
+        </div>
+      </div>
     </main>
   );
 }

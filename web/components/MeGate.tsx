@@ -3,12 +3,19 @@
 import type { ReactNode } from "react";
 import type { Me } from "@/lib/api";
 import { useMe } from "@/lib/useMe";
+import { Phone } from "./Phone";
 import { StateScreen } from "./StateScreen";
 import { Button, ButtonLink, Waking } from "./ui";
 
 /** Loads the family, then shows the screen. Handles loading, signed out, no signal and errors in one place. */
 export function MeGate({ children }: { children: (me: Me, reload: () => Promise<void>) => ReactNode }) {
   const { state, slow, reload } = useMe();
+  if (state.kind === "ready") return <>{children(state.me, reload)}</>;
+  // Loading, signed out, no signal and errors are phone screens on every device.
+  return <Phone><GateState state={state} slow={slow} reload={reload} /></Phone>;
+}
+
+function GateState({ state, slow, reload }: Pick<ReturnType<typeof useMe>, "state" | "slow" | "reload">) {
 
   if (state.kind === "loading") {
     return (
@@ -43,5 +50,5 @@ export function MeGate({ children }: { children: (me: Me, reload: () => Promise<
       </StateScreen>
     );
   }
-  return <>{children(state.me, reload)}</>;
+  return null;
 }

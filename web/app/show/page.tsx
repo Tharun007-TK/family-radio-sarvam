@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Coil } from "@/components/Coil";
 import { Dial } from "@/components/Dial";
 import { MeGate } from "@/components/MeGate";
+import { Phone } from "@/components/Phone";
 import { PauseIcon, PlayIcon } from "@/components/Recorder";
 import { StateScreen } from "@/components/StateScreen";
 import { Button, ButtonLink, TextLink, Waking } from "@/components/ui";
-import { COLORS, dp } from "@/lib/design";
+import { COLORS, dp, lp } from "@/lib/design";
 import {
   ApiError, LANGUAGES, OfflineError, api, getLastShow, getListenIn, languageName, setLastShow,
   type Episode, type Me, type Member, type ShowLanguage, type TimelinePart,
@@ -96,16 +97,16 @@ function Show({ me }: { me: Me }) {
 
   if (view.kind === "starting" || view.kind === "making" || view.kind === "made") {
     const step = view.kind === "starting" ? 0 : STEP_OF[view.episode.status] ?? 0;
-    return (
+    return phone(
       <Making step={step} slow={slow} episode={view.kind === "made" ? view.episode : null}
         onPlay={() => view.kind === "made" && setView({ kind: "ready", episode: view.episode, autoPlay: true })} />
     );
   }
   if (view.kind === "call") {
-    return <CallScreen me={me} episode={view.episode} />;
+    return phone(<CallScreen me={me} episode={view.episode} />);
   }
   if (view.kind === "failed") {
-    return (
+    return phone(
       <StateScreen look="peacock" title="The show didn't come together."
         actions={<><Button tone="white" onClick={() => start(language)}>Make it again</Button>
           <TextLink href="/today">Back to today</TextLink></>}>
@@ -114,7 +115,7 @@ function Show({ me }: { me: Me }) {
     );
   }
   if (view.kind === "limit") {
-    return (
+    return phone(
       <StateScreen look="turmeric" title="That's all for today."
         actions={<>{getLastShow() && <Button tone="ink" onClick={replayLast}>Replay the last show</Button>}
           <TextLink href="/today">Back to today</TextLink></>}>
@@ -123,7 +124,7 @@ function Show({ me }: { me: Me }) {
     );
   }
   if (view.kind === "no-notes") {
-    return (
+    return phone(
       <StateScreen look="turmeric" title="It's quiet in here."
         actions={<ButtonLink href="/today">Speak first</ButtonLink>}>
         <p>{view.message}</p>
@@ -131,7 +132,7 @@ function Show({ me }: { me: Me }) {
     );
   }
   if (view.kind === "offline") {
-    return (
+    return phone(
       <StateScreen look="ink" title="No signal right now."
         actions={<><Button tone="turmeric" onClick={() => start(language)}>Try again</Button>
           <TextLink href="/today">Back to today</TextLink></>}>
@@ -140,7 +141,7 @@ function Show({ me }: { me: Me }) {
     );
   }
   if (view.kind === "error") {
-    return (
+    return phone(
       <StateScreen look="peacock" title="Something went wrong."
         actions={<><Button tone="white" onClick={() => start(language)}>Try again</Button>
           <TextLink href="/today">Back to today</TextLink></>}>
@@ -153,6 +154,11 @@ function Show({ me }: { me: Me }) {
     <Ready me={me} episode={view.episode} autoPlay={view.autoPlay} language={language} onLanguage={setLanguage}
       onCall={() => setView({ kind: "call", episode: view.episode })} />
   );
+}
+
+/** Every screen of the show except the playing one is a phone screen, on every device. */
+function phone(node: ReactNode) {
+  return <Phone>{node}</Phone>;
 }
 
 /** "2 voices, 41 seconds, in Tamil." from the show's timeline. */
@@ -250,31 +256,50 @@ function Ready({ me, episode, autoPlay, language, onLanguage, onCall }: {
     if (autoPlay) audio.current?.play().catch(() => undefined);
   }, [autoPlay]);
 
-  return (
-    <main className="relative flex flex-1 flex-col overflow-hidden bg-turmeric text-ink" style={{ minHeight: `max(100dvh, ${dp(700)})` }}>
-      <div className="relative flex flex-col gap-[14px] px-6 pt-7">
-        <nav className="flex min-h-[44px] items-center justify-between">
-          <Link href="/today" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">Today</Link>
-          {showCall && (
-            <button type="button" onClick={onCall}
-              className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
-              Who to call
-            </button>
-          )}
-        </nav>
-        <h1 className="font-semibold tracking-[-0.04em] [overflow-wrap:anywhere]" style={{ fontSize: dp(52), lineHeight: 0.95 }}>
-          {line}
-        </h1>
-        <p className="text-[18px] leading-[1.35]" aria-live="polite">{who}</p>
-      </div>
+  const linkClass = "inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4";
+  const nav = (
+    <>
+      <Link href="/today" className={linkClass}>Today</Link>
+      {showCall && <button type="button" onClick={onCall} className={linkClass}>Who to call</button>}
+    </>
+  );
+  const dial = (variant: "phone" | "laptop", at: CSSProperties) => (
+    <Dial stations={LANGUAGES} value={language} onChange={(code) => onLanguage(code as ShowLanguage)}
+      label="Show language" variant={variant} at={at}>
+      <button type="button" onClick={toggle} aria-label={playing ? "Pause the show" : "Play the show"}
+        className="flex size-full items-center justify-center rounded-full bg-white text-ink">
+        {playing ? <PauseIcon className="size-[35%]" /> : <PlayIcon className="size-[35%]" />}
+      </button>
+    </Dial>
+  );
 
-      <Dial stations={LANGUAGES} value={language} onChange={(code) => onLanguage(code as ShowLanguage)}
-        label="Show language" centerFromBottom={120}>
-        <button type="button" onClick={toggle} aria-label={playing ? "Pause the show" : "Play the show"}
-          className="flex size-full items-center justify-center rounded-full bg-white text-ink">
-          {playing ? <PauseIcon className="size-10" /> : <PlayIcon className="size-10" />}
-        </button>
-      </Dial>
+  // Two drawings of the same screen, one shown at a time by screen width: the phone screen, and from
+  // 1024 px the laptop screen. They share one audio player.
+  return (
+    <>
+      <Phone className="lg:hidden">
+        <main className="relative flex flex-1 flex-col overflow-hidden bg-turmeric text-ink" style={{ minHeight: `max(100dvh, ${dp(700)})` }}>
+          <div className="relative flex flex-col gap-[14px] px-6 pt-7">
+            <nav className="flex min-h-[44px] items-center justify-between">{nav}</nav>
+            <h1 className="font-semibold tracking-[-0.04em] [overflow-wrap:anywhere]" style={{ fontSize: dp(52), lineHeight: 0.95 }}>
+              {line}
+            </h1>
+            <p className="text-[18px] leading-[1.35]" aria-live="polite">{who}</p>
+          </div>
+          {dial("phone", { left: "50%", bottom: dp(120) })}
+        </main>
+      </Phone>
+
+      <main className="laptop-frame relative hidden h-dvh overflow-hidden bg-turmeric text-ink lg:block">
+        <nav className="absolute flex" style={{ left: lp(40), top: lp(28), gap: lp(32) }}>{nav}</nav>
+        <div className="absolute flex flex-col" style={{ left: lp(40), bottom: lp(44), width: lp(590), gap: lp(24) }}>
+          <h1 className="font-semibold tracking-[-0.04em] [overflow-wrap:anywhere]" style={{ fontSize: lp(100), lineHeight: 0.88 }}>
+            {line}
+          </h1>
+          <p className="text-[22px] leading-[1.35]" aria-live="polite">{who}</p>
+        </div>
+        {dial("laptop", { right: lp(168), top: lp(400) })}
+      </main>
 
       <audio ref={audio} src={src} preload="metadata"
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
@@ -285,7 +310,7 @@ function Ready({ me, episode, autoPlay, language, onLanguage, onCall }: {
           if (showCall) onCall();
         }}
         onError={refreshLink} />
-    </main>
+    </>
   );
 }
 

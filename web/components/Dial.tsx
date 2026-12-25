@@ -1,33 +1,50 @@
 "use client";
 
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
-import { COLORS, dp } from "@/lib/design";
+import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { COLORS, dp, lp } from "@/lib/design";
 import { Coil } from "./Coil";
 
-// The language dial: each language is a station on a big dark wheel, and the chosen one turns to the
-// top, under the red pointer. Stations sit 360/11 degrees apart, as in the design's 11-station dial,
-// so with two stations English waits just to the right of the top instead of hiding at the bottom.
+// The language dial: each language is a station on a big dark wheel, and the chosen one turns to face
+// the red pointer: at the top on the phone, on the left on the laptop. Stations sit 360/11 degrees apart,
+// as in the design's 11-station dial, so with two stations English waits just past the pointer.
 const STATION_GAP = 360 / 11;
-const RING_RADIUS = 242; // design pixels from the centre to each station
-const WHEEL_RADIUS = 290;
+
+// Sizes in design pixels, from design/ (phone: 390 px wide; laptop: 1280 x 800).
+const SIZES = {
+  phone: {
+    unit: dp, ring: 242, wheel: 290, box: [130, 48], font: [28, 21], centre: 112,
+    coil: { left: -177, top: -184, size: 368 },
+    pointer: { left: -14, top: -326, width: 28, height: 30, path: "M0 0 H28 L14 30 Z" },
+    toStation: (r: string) => `translateY(${r})`, // stations start at the top
+  },
+  laptop: {
+    unit: lp, ring: 328, wheel: 430, box: [160, 56], font: [30, 30], centre: 160,
+    coil: { left: -278, top: -290, size: 580 },
+    pointer: { left: -472, top: -16, width: 34, height: 32, path: "M0 0 V32 L34 16 Z" },
+    toStation: (r: string) => `translateX(${r})`, // stations start on the left
+  },
+} as const;
 
 export type Station = { code: string; name: string };
 
 /**
- * Place it inside a `relative` box: its centre sits at the middle of the box, `centerFromBottom`
- * design pixels above the bottom edge. `children` go in the middle (the play button).
+ * Place it inside a `relative` box; `at` places its centre (CSS left/right/top/bottom).
+ * `children` go in the middle (the play button).
  * Works by tapping a station and by keyboard (arrow keys), like a group of radio buttons.
  */
 export function Dial({
-  stations, value, onChange, label, centerFromBottom, children,
+  stations, value, onChange, label, at, variant = "phone", children,
 }: {
   stations: readonly Station[];
   value: string;
   onChange: (code: string) => void;
   label: string;
-  centerFromBottom: number;
+  at: CSSProperties;
+  variant?: keyof typeof SIZES;
   children?: ReactNode;
 }) {
+  const size = SIZES[variant];
+  const u = size.unit;
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const current = Math.max(0, stations.findIndex((s) => s.code === value));
   const turn = `rotate(${-current * STATION_GAP}deg)`;
@@ -44,20 +61,22 @@ export function Dial({
     buttons.current[next]?.focus();
   }
 
+  const { pointer, coil, wheel, centre } = size;
   return (
-    <div className="on-dark absolute left-1/2 size-0" style={{ bottom: dp(centerFromBottom) }}>
-      {/* The pointer: the station under it is the one playing. */}
-      <svg viewBox="0 0 28 30" aria-hidden="true" className="absolute"
-        style={{ left: dp(-14), top: dp(-326), width: dp(28), height: dp(30) }}>
-        <path d="M0 0 H28 L14 30 Z" fill={COLORS.kumkum} />
+    <div className="on-dark absolute size-0" style={at}>
+      {/* The pointer: the station it points at is the one playing. */}
+      <svg viewBox={`0 0 ${pointer.width} ${pointer.height}`} aria-hidden="true" className="absolute"
+        style={{ left: u(pointer.left), top: u(pointer.top), width: u(pointer.width), height: u(pointer.height) }}>
+        <path d={pointer.path} fill={COLORS.kumkum} />
       </svg>
       <div aria-hidden="true" className="absolute rounded-full bg-ink"
-        style={{ left: dp(-WHEEL_RADIUS), top: dp(-WHEEL_RADIUS), width: dp(WHEEL_RADIUS * 2), height: dp(WHEEL_RADIUS * 2) }} />
+        style={{ left: u(-wheel), top: u(-wheel), width: u(wheel * 2), height: u(wheel * 2) }} />
 
       <div role="radiogroup" aria-label={label} onKeyDown={onKeyDown} className="dial-turn absolute size-0"
         style={{ transform: turn }}>
         {stations.map((s, i) => {
           const on = i === current;
+          const [w, h] = size.box;
           return (
             <button
               key={s.code}
@@ -69,9 +88,9 @@ export function Dial({
               onClick={() => onChange(s.code)}
               className="absolute flex items-center justify-center font-semibold tracking-[-0.02em]"
               style={{
-                left: dp(-65), top: dp(-24), width: dp(130), height: dp(48),
-                fontSize: dp(on ? 28 : 21), color: on ? COLORS.turmeric : COLORS.white,
-                transform: `rotate(${i * STATION_GAP}deg) translateY(${dp(-RING_RADIUS)})`,
+                left: u(-w / 2), top: u(-h / 2), width: u(w), height: u(h),
+                fontSize: u(on ? size.font[0] : size.font[1]), color: on ? COLORS.turmeric : COLORS.white,
+                transform: `rotate(${i * STATION_GAP}deg) ${size.toStation(u(-size.ring))}`,
               }}
             >
               {s.name}
@@ -82,9 +101,10 @@ export function Dial({
 
       {/* The coil turns with the dial. */}
       <Coil color={COLORS.kumkum} className="dial-turn absolute"
-        style={{ left: dp(-177), top: dp(-184), width: dp(368), height: dp(368), transformOrigin: "48% 50%", transform: turn }} />
+        style={{ left: u(coil.left), top: u(coil.top), width: u(coil.size), height: u(coil.size), transformOrigin: "48% 50%", transform: turn }} />
 
-      <div className="absolute flex items-center justify-center" style={{ left: dp(-56), top: dp(-56), width: dp(112), height: dp(112) }}>
+      <div className="absolute flex items-center justify-center"
+        style={{ left: u(-centre / 2), top: u(-centre / 2), width: u(centre), height: u(centre) }}>
         {children}
       </div>
     </div>

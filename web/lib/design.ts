@@ -16,3 +16,12 @@ export const COLORS = {
   ink: "#16120e",
   white: "#ffffff",
 } as const;
+
+// The laptop screens are drawn at 1280 x 800. lp() scales a laptop design pixel so the whole screen
+// fits the window, like the phone screens do. It reads --lp, set by the .laptop-frame class.
+export function lp(px: number): string {
+  return `calc(${px} * var(--lp))`;
+}
+
+// The website pages use 5% side padding, as in design/.
+export const sitePad = "px-[5%]";
