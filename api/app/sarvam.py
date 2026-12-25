@@ -68,7 +68,9 @@ class SarvamClient:
                 usage.prompt_tokens * config.PRICE_CHAT_INPUT_PER_MILLION
                 + usage.completion_tokens * config.PRICE_CHAT_OUTPUT_PER_MILLION
             ) / 1_000_000
-            self._log_cost("script", f"{usage.prompt_tokens} in / {usage.completion_tokens} out tokens", rupees)
+            finish = response.choices[0].finish_reason  # "stop" is normal; "length" means it hit max_tokens
+            self._log_cost("script", f"{usage.prompt_tokens} in / {usage.completion_tokens} out tokens, "
+                                     f"finished: {finish}", rupees)
         return response.choices[0].message.content or ""
 
     def speak(self, text: str, language: str, voice: config.Voice) -> bytes:

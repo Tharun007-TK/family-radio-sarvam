@@ -21,6 +21,8 @@ MAX_LINE_CHARS = 300  # one or two short sentences; far below Bulbul's 2,500 lim
 MAX_REASON_CHARS = 300
 # Letters of Indian scripts (Devanagari to Malayalam). Title and call_reason are shown on screen in English.
 INDIAN_SCRIPT = re.compile(r"[\u0900-\u0D7F]")
+# The prompt uses <name> as a placeholder. A reply that still contains it copied the prompt.
+PLACEHOLDER = re.compile(r"<\s*name\s*>", re.IGNORECASE)
 
 
 class ScriptError(Exception):
@@ -100,7 +102,7 @@ Rules:
 - Warm, simple and spoken. No headings, lists, emoji, stage directions or sound effects.
 
 Fields to write:
-- title: in English, one short headline sentence about today, taken from the notes, like "<name> made mango pickle today."
+- title: in English, one short headline sentence about today, built only from what the notes say, with the speaker's real name.
 - opening: one or two short sentences that welcome the family to today's show.
 - {intro_fields}: intro_1 introduces note 1, intro_2 introduces note 2, and so on. Each is one or two short sentences that say whose voice comes next and hint at what they talk about. Do not retell the whole note.
 - closing: one or two short sentences that end the show and gently suggest that someone in the family calls the person from call_note_number tonight, and why. Suggest only that one person.
@@ -134,6 +136,19 @@ def _extract_json(text: str) -> str:
     return text
 
 
+def describe_reply(reply: str) -> str:
+    """A short description of a bad reply for the logs: its size and which fields it had, and how
+    long each one was. Never the text itself, because that would put the family's words in the logs."""
+    try:
+        data = json.loads(_extract_json(reply))
+    except json.JSONDecodeError:
+        return f"Reply: {len(reply)} characters, not JSON, starts with {reply.lstrip()[:1]!r}."
+    if not isinstance(data, dict):
+        return f"Reply: {len(reply)} characters, JSON but not an object."
+    fields = ", ".join(f"{key}={len(str(value))}" for key, value in data.items())
+    return f"Reply: {len(reply)} characters, field lengths: {fields or 'none'}."
+
+
 def parse_script(reply: str, names: list[str]) -> Script:
     """Check every field. Anything missing, empty, too long or out of range is a ScriptError.
 
@@ -152,6 +167,8 @@ def parse_script(reply: str, names: list[str]) -> Script:
         if not isinstance(value, str) or not value.strip():
             raise ScriptError(f"Missing or empty field: {field}")
         data[field] = value.strip()
+        if PLACEHOLDER.search(data[field]):
+            raise ScriptError(f"{field} copied the <name> placeholder from the prompt")
 
     for field in ("title", "call_reason"):
         if INDIAN_SCRIPT.search(data[field]):
@@ -206,6 +223,6 @@ def write_script(client, notes: list[NoteForScript], language: str) -> Script:
             return parse_script(reply, [note.name for note in notes])
         except ScriptError as e:
             last_error = e
-            log.warning("Script attempt %d (%s schema) failed: %s", attempt,
-                        "with" if with_schema else "without", e)
+            log.warning("Script attempt %d (%s schema) failed: %s. %s", attempt,
+                        "with" if with_schema else "without", e, describe_reply(reply))
     raise ScriptError(f"The script could not be written after {len(attempts)} tries: {last_error}")

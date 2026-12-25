@@ -150,3 +150,30 @@ def test_tamil_prompt_has_its_own_call_example():
     system = build_messages(NOTES, "ta-IN", with_schema=True)[0]["content"]
     assert "<name>-க்கு ஒரு call பண்ணுங்க" in system
     assert "Suggest only that one person" in system
+
+
+@pytest.mark.parametrize("field,value", [
+    ("title", "<name> made mango pickle today."),
+    ("opening", "Hello < Name > family."),
+    ("closing", "Someone give <name> a call tonight, Paati."),
+])
+def test_a_reply_that_copies_the_name_placeholder_is_rejected(field, value):
+    with pytest.raises(ScriptError, match="placeholder"):
+        parse_script(good(**{field: value}), NAMES)
+
+
+def test_title_instruction_has_no_example_to_copy():
+    system = build_messages(NOTES, "en-IN", with_schema=True)[0]["content"]
+    title_line = next(line for line in system.splitlines() if line.startswith("- title:"))
+    assert "<name>" not in title_line and '"' not in title_line
+
+
+def test_failed_tries_are_logged_without_the_family_words(caplog):
+    secret = "Paati said something private"
+    client = FakeSarvam(chat_replies=[good(opening=""), "not json at all", good(intro_1=secret)])
+    with caplog.at_level("WARNING", logger="family_radio.script"):
+        write_script(client, NOTES, "ta-IN")
+    logged = caplog.text
+    assert "opening=0" in logged       # which field was empty
+    assert "not JSON" in logged
+    assert "Paati made mango pickle" not in logged and secret not in logged
