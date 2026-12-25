@@ -69,8 +69,11 @@ class SarvamClient:
                 + usage.completion_tokens * config.PRICE_CHAT_OUTPUT_PER_MILLION
             ) / 1_000_000
             finish = response.choices[0].finish_reason  # "stop" is normal; "length" means it hit max_tokens
+            # Thinking should be off. If a thinking trace comes back anyway, its size shows up here.
+            thinking = len(getattr(response.choices[0].message, "reasoning_content", None) or "")
             self._log_cost("script", f"{usage.prompt_tokens} in / {usage.completion_tokens} out tokens, "
-                                     f"finished: {finish}", rupees)
+                                     f"finished: {finish}, thinking: {thinking} chars, "
+                                     f"request: {getattr(response, 'id', None)}", rupees)
         return response.choices[0].message.content or ""
 
     def speak(self, text: str, language: str, voice: config.Voice) -> bytes:
