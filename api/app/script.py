@@ -72,7 +72,8 @@ def text_fields(note_count: int) -> list[str]:
 def build_schema(note_count: int) -> dict:
     """A JSON schema with one fixed field per note. We keep it to plain types, and check
     lengths and the note number ourselves in parse_script."""
-    properties: dict = {field: {"type": "string"} for field in text_fields(note_count)}
+    # minLength 1: Sarvam sometimes returned empty strings for the Tamil lines; this forbids them.
+    properties: dict = {field: {"type": "string", "minLength": 1} for field in text_fields(note_count)}
     properties["call_note_number"] = {"type": "integer", "enum": list(range(1, note_count + 1))}
     order = ["title", "opening", *[f"intro_{i}" for i in range(1, note_count + 1)], "closing",
              "call_note_number", "call_reason"]

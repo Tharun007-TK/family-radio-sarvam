@@ -177,3 +177,9 @@ def test_failed_tries_are_logged_without_the_family_words(caplog):
     assert "opening=0" in logged       # which field was empty
     assert "not JSON" in logged
     assert "Paati made mango pickle" not in logged and secret not in logged
+
+
+def test_schema_forbids_empty_text_fields():
+    schema = build_schema(2)
+    for field in ("title", "opening", "intro_1", "intro_2", "closing", "call_reason"):
+        assert schema["properties"][field]["minLength"] == 1
