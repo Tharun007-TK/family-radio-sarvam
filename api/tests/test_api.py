@@ -220,7 +220,8 @@ def test_daily_episode_limit(env, monkeypatch):
     assert make_show(env, family["token"], "ta-IN").status_code == 202
     r = make_show(env, family["token"], "en-IN")
     assert r.status_code == 429
-    assert "That's all for today" in r.json()["detail"]
+    # The app shows "That's all for today." as the title, so the message must not repeat it.
+    assert r.json()["detail"].startswith("Your family has made 1 new")
 
 
 def test_a_failed_show_can_be_made_again_and_still_counts(env):

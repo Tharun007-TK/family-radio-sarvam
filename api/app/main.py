@@ -289,7 +289,7 @@ def create_episode(body: NewEpisode, request: Request, background: BackgroundTas
         return JSONResponse(episode_response(store, existing), status_code=200)
 
     if store.count_episodes_since(family_id, since) >= config.EPISODES_PER_FAMILY_PER_DAY:
-        raise HTTPException(429, f"That's all for today. Your family has made {config.EPISODES_PER_FAMILY_PER_DAY} "
+        raise HTTPException(429, f"Your family has made {config.EPISODES_PER_FAMILY_PER_DAY} "
                                  "new shows today. You can still replay them. New shows start again tomorrow.")
     check_daily_budget(store)
 
