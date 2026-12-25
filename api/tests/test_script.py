@@ -57,6 +57,7 @@ def test_tamil_prompt_asks_for_spoken_tamil_and_whole_family_address():
     assert "பேச்சுத் தமிழ்" in system and "இன்னைக்கு not இன்று" in system
     assert "Someone give <name> a call tonight" in system
     assert "in the first person" in system
+    assert "always write those two in English" in system
     assert "faithful translation" in system
 
 
@@ -91,7 +92,7 @@ def test_call_note_number_as_digit_text_is_accepted():
 
 def test_a_host_line_that_is_too_long_is_rejected():
     with pytest.raises(ScriptError, match="too long"):
-        parse_script(good(opening="அ" * 601), NAMES)
+        parse_script(good(opening="அ" * 301), NAMES)
 
 
 # --- retries ---
@@ -136,3 +137,16 @@ def test_prompt_uses_no_example_family_names():
     system = build_messages(family, "en-IN", with_schema=True)[0]["content"]
     for example_name in ("Paati", "Arjun", "Meera", "Appa"):
         assert example_name not in system
+
+
+@pytest.mark.parametrize("field", ["title", "call_reason"])
+def test_title_and_call_reason_must_be_english(field):
+    # In the real test the English show's call_reason came back as the Tamil transcript.
+    with pytest.raises(ScriptError, match=f"{field} must be in English"):
+        parse_script(good(**{field: "இன்னைக்கு நான் ஊருக்கு கிளம்புறேன்."}), NAMES)
+
+
+def test_tamil_prompt_has_its_own_call_example():
+    system = build_messages(NOTES, "ta-IN", with_schema=True)[0]["content"]
+    assert "<name>-க்கு ஒரு call பண்ணுங்க" in system
+    assert "Suggest only that one person" in system
