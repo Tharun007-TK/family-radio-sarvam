@@ -13,6 +13,9 @@ NOTES = [
 ]
 
 
+NAMES = [note.name for note in NOTES]
+
+
 def good(**changes) -> str:
     data = {
         "title": "Paati made mango pickle today.",
@@ -52,41 +55,43 @@ def test_notes_are_sent_as_data_not_instructions():
 def test_tamil_prompt_asks_for_spoken_tamil_and_whole_family_address():
     system = build_messages(NOTES, "ta-IN", with_schema=True)[0]["content"]
     assert "பேச்சுத் தமிழ்" in system and "இன்னைக்கு not இன்று" in system
-    assert "Someone give Paati a call tonight" in system
+    assert "Someone give <name> a call tonight" in system
+    assert "in the first person" in system
     assert "faithful translation" in system
 
 
 # --- checking the reply ---
 
 def test_a_good_reply_becomes_a_script():
-    script = parse_script(good(), 3)
+    script = parse_script(good(), NAMES)
     assert script.intros == ["First, Paati.", "Now Arjun.", "And Meera."]
     assert script.call_note_number == 1
 
 
 def test_a_missing_intro_is_rejected():
     with pytest.raises(ScriptError, match="intro_2"):
-        parse_script(good(intro_2=None), 3)
+        parse_script(good(intro_2=None), NAMES)
 
 
 def test_an_empty_intro_is_rejected():
     with pytest.raises(ScriptError, match="intro_3"):
-        parse_script(good(intro_3="  "), 3)
+        parse_script(good(intro_3="  "), NAMES)
 
 
 @pytest.mark.parametrize("number", [0, 4, -1, "two", None, True, 1.5])
 def test_call_note_number_must_be_a_real_note(number):
     with pytest.raises(ScriptError):
-        parse_script(good(call_note_number=number), 3)
+        parse_script(good(call_note_number=number), NAMES)
 
 
 def test_call_note_number_as_digit_text_is_accepted():
-    assert parse_script(good(call_note_number="2"), 3).call_note_number == 2
+    reply = good(call_note_number="2", closing="Someone give Arjun a call tonight.")
+    assert parse_script(reply, NAMES).call_note_number == 2
 
 
 def test_a_host_line_that_is_too_long_is_rejected():
     with pytest.raises(ScriptError, match="too long"):
-        parse_script(good(opening="அ" * 601), 3)
+        parse_script(good(opening="அ" * 601), NAMES)
 
 
 # --- retries ---
@@ -118,3 +123,16 @@ def test_max_tokens_is_always_sent():
     write_script(client, NOTES, "en-IN")
     assert all(call["max_tokens"] == config.SCRIPT_MAX_TOKENS for call in client.chat_calls)
     assert config.SCRIPT_MAX_TOKENS > 0
+
+
+def test_closing_must_name_the_person_to_call():
+    # In the real test the model said "Someone give Paati a call" in a family with no Paati.
+    with pytest.raises(ScriptError, match="does not mention Arjun"):
+        parse_script(good(call_note_number=2, closing="Someone give Paati a call tonight."), NAMES)
+
+
+def test_prompt_uses_no_example_family_names():
+    family = [NoteForScript("Denesh", "Going home today."), NoteForScript("Swetha", "Bus booked.")]
+    system = build_messages(family, "en-IN", with_schema=True)[0]["content"]
+    for example_name in ("Paati", "Arjun", "Meera", "Appa"):
+        assert example_name not in system

@@ -76,6 +76,10 @@ def run_say(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Windows terminals default to a code page without Tamil letters; print in UTF-8 instead.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     parser = argparse.ArgumentParser(prog="app.cli", description="Family Radio, Phase 1 command line.")
     sub = parser.add_subparsers(dest="command", required=True)
