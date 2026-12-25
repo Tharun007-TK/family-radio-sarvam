@@ -3,7 +3,7 @@
 Family members leave short voice notes. This API turns them into one small radio show in each
 listener's language, with everyone's real voice inside, and suggests who to call.
 
-Phase 1: the pipeline works from the command line. The web endpoints come in Phase 2.
+The pipeline works from the command line (Phase 1) and behind a web API (Phase 2).
 
 ## How a show is made
 
@@ -54,13 +54,60 @@ To compare host voices, speak one line:
 uv run python -m app.cli say --language ta-IN --model bulbul:v4-flash --speaker <speaker> --text "..." --out sample.wav
 ```
 
-## Start the server
+## The API
+
+The browser only talks to this API. Only this API holds the Sarvam and Supabase keys.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /families` | Create a family and its first member. Returns the member's token and the invite code. |
+| `POST /families/join` | Join with an invite code (limited to 10 tries per 15 minutes per IP address). |
+| `GET /me` | The family, its members and today's notes. |
+| `POST /notes` | Upload a recording (form field `file`). It is converted, checked and transcribed once. |
+| `DELETE /notes/{id}` | Delete your own note, its audio and every show that used it. |
+| `POST /episodes` | `{"language": "ta-IN"}`. Returns the existing show if today's notes haven't changed (free), or starts a new one in the background (`202`). |
+| `GET /episodes/{id}` | Status (`queued`, `writing`, `recording`, `ready`, `failed`), script, who to call, and an MP3 link that expires within an hour. |
+| `GET /health` | `{"status": "ok"}` |
+
+After creating or joining, send `Authorization: Bearer <token>` with every request. The server stores
+only a SHA-256 hash of the token. Every note, show and audio link is checked against the member's family;
+another family's things answer "not found".
+
+Limits, to protect credits: 20 notes and 6 new shows per family per day, and a daily rupee budget for
+all families together (`DAILY_RUPEE_LIMIT`, default 50), counted from the `sarvam_costs` table. "Today"
+starts at midnight in India.
+
+## Set up Supabase (once)
+
+1. Create a project at [supabase.com](https://supabase.com) (free plan; region Mumbai is closest).
+2. **SQL Editor** > **New query**: paste all of `supabase/migrations/0001_init.sql` and press **Run**.
+   This makes the tables and the private `audio` bucket. Row level security is on with no policies,
+   so the public key can read nothing.
+3. **Project Settings** > **API Keys**: copy the **secret** key (`sb_secret_...`, or the legacy
+   `service_role` key). **Project Settings** > **Data API**: copy the **Project URL**.
+4. Put both in `api/.env` as `SUPABASE_URL` and `SUPABASE_SECRET_KEY`. Never put the secret key in
+   the web app or in Git.
+
+## Start the server locally
 
 ```
 uv run uvicorn app.main:app --reload
 ```
 
-`GET /health` returns `{"status": "ok"}`.
+It needs `SARVAM_API_KEY`, `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in `api/.env`.
+Interactive docs: http://127.0.0.1:8000/docs
+
+## Deploy on Render
+
+1. [render.com](https://render.com) > **New** > **Web Service** > connect the GitHub repo.
+2. **Language**: Docker. **Root Directory**: `api`. **Instance type**: Free.
+3. **Health Check Path** (under Advanced): `/health`.
+4. **Environment Variables**: `SARVAM_API_KEY`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`,
+   `DAILY_RUPEE_LIMIT` = `50`, and later `WEB_ORIGINS` = your Vercel address.
+5. **Deploy**. The first build takes a few minutes. Check `https://<your-service>.onrender.com/health`.
+
+The free plan sleeps after about 15 minutes without requests and takes up to a minute to wake. If it
+restarts while making a show, that show is marked failed when it starts again, and can be made again.
 
 ## Settings
 

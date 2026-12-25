@@ -24,9 +24,11 @@ Hard deadline: 12 AM IST, 30 December 2026. Work phase by phase from PLAN.md.
 - `families`: id, name, invite_code (unique), created_at
 - `members`: id, family_id, name, language, phone (optional), token_hash, created_at
 - `notes`: id, family_id, member_id, audio_path, transcript, spoken_language, duration, created_at
-- `episodes`: id, family_id, language, notes_hash, status (queued, writing, recording, ready, failed),
-  script (json), audio_path, nudge_member_id, error, created_at.
-  Unique on (family_id, language, notes_hash).
+- `episodes`: id, family_id, language, notes_hash, note_ids, status (queued, writing, recording, ready,
+  failed), script (json), audio_path, nudge_member_id, error, created_at.
+  Unique on (family_id, language, notes_hash). `note_ids` lets deleting a note delete its episodes.
+- `sarvam_costs`: id, family_id, kind, rupees, created_at. One row per Sarvam call; the global daily
+  rupee budget (`DAILY_RUPEE_LIMIT`) is counted from it.
 
 ## API
 - `POST /families` create a family and its first member
