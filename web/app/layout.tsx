@@ -20,7 +20,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${familjen.variable} ${notoTamil.variable} antialiased`}>
       <body className="min-h-dvh">
         {/* Phone first: one column, at most a large phone wide, centred on bigger screens. */}
-        <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-white">{children}</div>
+        <div className="screen-column mx-auto flex min-h-dvh w-full max-w-md flex-col bg-white">{children}</div>
       </body>
     </html>
   );

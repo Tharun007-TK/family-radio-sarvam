@@ -38,3 +38,39 @@ h2 {
 .on-dark :focus-visible {
   outline-color: #ffffff;
 }
+
+/* A white panel inside a dark screen goes back to the dark focus ring. */
+.on-dark .on-light :focus-visible {
+  outline-color: var(--color-ink);
+}
+
+/* The page column is a size container, so screens can place things in design pixels:
+   the design is drawn on a 390 px wide phone, and lib/design.ts turns its pixels into cqw. */
+.screen-column {
+  container-type: inline-size;
+}
+
+/* The coil turns slowly while recording and while the show is being made. */
+@keyframes coil-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.coil-spin {
+  transform-origin: 48% 50%;
+  animation: coil-turn 9s linear infinite;
+}
+
+/* The dial turns its chosen station to the top. */
+.dial-turn {
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coil-spin {
+    animation: none;
+  }
+  .dial-turn {
+    transition: none;
+  }
+}

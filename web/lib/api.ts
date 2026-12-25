@@ -32,8 +32,11 @@ export type Me = { member: Member; family: Family; members: Member[]; notes: Not
 export type Script = {
   title: string; opening: string; closing: string;
   call_note_number: number; call_reason: string; call_member?: string;
+  timeline?: TimelinePart[]; // shows made before 26 December have none
   [intro: `intro_${number}`]: string;
 };
+/** One part of the show: the host speaking, or someone's own recording. Times in seconds. */
+export type TimelinePart = { kind: "host" | "note"; name?: string; start: number; end: number };
 
 /** The intro lines in order: intro_1, intro_2... */
 export function introLines(script: Script): string[] {

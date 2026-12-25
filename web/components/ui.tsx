@@ -11,12 +11,12 @@ const tones = {
 type Tone = keyof typeof tones;
 
 const base =
-  "flex min-h-16 w-full items-center justify-between gap-4 px-5 text-lg font-semibold disabled:opacity-60";
+  "flex min-h-[64px] w-full items-center justify-between gap-4 px-[22px] text-[19px] font-semibold disabled:opacity-60";
 
 export function Arrow() {
   return (
     <svg viewBox="0 0 24 24" className="size-6 shrink-0" aria-hidden="true">
-      <path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth={2.2} />
+      <path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth={2.5} />
     </svg>
   );
 }
@@ -53,7 +53,7 @@ export function ButtonLink({
 }
 
 export function TextLink({ href, children, onClick }: { href?: string; children: ReactNode; onClick?: () => void }) {
-  const className = "inline-block py-2 font-semibold underline underline-offset-4";
+  const className = "inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4";
   if (onClick) {
     return (
       <button type="button" onClick={onClick} className={className}>
@@ -71,14 +71,14 @@ export function TextLink({ href, children, onClick }: { href?: string; children:
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-2 block font-semibold">{label}</span>
+      <span className="mb-[6px] block text-[17px] font-semibold">{label}</span>
       {children}
-      {hint && <span className="mt-2 block text-base">{hint}</span>}
+      {hint && <span className="mt-[6px] block text-[15px] leading-[1.4]">{hint}</span>}
     </label>
   );
 }
 
-export const inputClass = "block min-h-14 w-full border-2 border-ink bg-white px-4 text-lg";
+export const inputClass = "block h-[56px] w-full rounded-none border-2 border-ink bg-white px-4 text-[19px] font-medium text-ink";
 
 /** Shown when the free server takes a while to answer. */
 export function Waking({ show, dark = false }: { show: boolean; dark?: boolean }) {
