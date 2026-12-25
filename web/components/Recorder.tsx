@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, OfflineError, api, type Note } from "@/lib/api";
+import { COLORS, dp } from "@/lib/design";
 import { Coil } from "./Coil";
 import { StateScreen } from "./StateScreen";
 import { Button, TextLink } from "./ui";
@@ -138,8 +139,16 @@ export function Recorder({ onClose, onSent }: { onClose: () => void; onSent: (no
   function again() {
     recording.current = null;
     setPreviewUrl(null);
-    setStage({ kind: "ready" });
+    start();
   }
+
+  // Tapping Speak is the only tap needed: recording starts as soon as this screen opens.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    start();
+  });
 
   function cancel() {
     stop();
@@ -175,77 +184,106 @@ export function Recorder({ onClose, onSent }: { onClose: () => void; onSent: (no
   }
 
   const recordingNow = stage.kind === "recording";
-  const seconds = recordingNow ? stage.seconds : 0;
+  const listening = stage.kind === "ready" || stage.kind === "asking" || recordingNow;
+  const left = MAX_SECONDS - (recordingNow ? stage.seconds : 0);
 
   return (
     <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-kumkum text-white">
-      <div className="relative px-6 pt-5">
-        {stage.kind !== "sending" && <TextLink onClick={cancel}>Cancel</TextLink>}
-        <h1 className="mt-6 text-5xl">What made you smile today?</h1>
-        <p className="mt-3 text-lg">Say it in any language. Up to {MAX_SECONDS} seconds.</p>
+      <div className="relative flex flex-col gap-[14px] px-6 pt-7">
+        <div className="min-h-[44px]">{stage.kind !== "sending" && <TextLink onClick={cancel}>Cancel</TextLink>}</div>
+        <h1 className="font-semibold tracking-[-0.035em]" style={{ fontSize: dp(46), lineHeight: 0.98 }}>
+          What made you smile today?
+        </h1>
       </div>
 
-      <div className="relative flex flex-1 items-center justify-center py-6">
-        <Coil color="#16120e" className="pointer-events-none absolute w-[90%] opacity-90" />
-        {(stage.kind === "ready" || stage.kind === "asking" || recordingNow) && (
+      {/* The coil turns while the phone is listening, and stops when the note is done. */}
+      <Coil color={COLORS.ink} spin={recordingNow}
+        at={listening ? { left: -45, top: 232, size: 480 } : { left: -20, top: 150, size: 400 }} />
+
+      {listening ? (
+        <div className="relative mt-auto flex items-end justify-between px-6 pb-8">
+          <div>
+            <p className="font-semibold tabular-nums tracking-[-0.06em]" style={{ fontSize: dp(104), lineHeight: 0.82 }}
+              aria-hidden="true">
+              {left}
+            </p>
+            <p className="mt-[14px] text-[17px] font-semibold" role="status">
+              {stage.kind === "asking" ? "Allow the microphone" : stage.kind === "ready" ? "Getting ready" : "seconds left"}
+            </p>
+          </div>
           <button
             type="button"
-            onClick={recordingNow ? stop : start}
-            disabled={stage.kind === "asking"}
-            aria-label={recordingNow ? "Stop recording" : "Start recording"}
-            className="relative flex size-36 items-center justify-center rounded-full bg-white text-kumkum disabled:opacity-70"
+            onClick={stop}
+            disabled={!recordingNow}
+            aria-label="Finish recording"
+            className="flex size-[112px] shrink-0 items-center justify-center rounded-full bg-white disabled:opacity-70"
           >
-            {recordingNow ? (
-              <span className="block size-12 bg-kumkum" aria-hidden="true" />
-            ) : (
-              <svg viewBox="0 0 24 24" className="size-16" aria-hidden="true">
-                <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" />
-                <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" strokeWidth="2" />
-              </svg>
-            )}
+            <span className="block size-9 bg-kumkum" aria-hidden="true" />
           </button>
-        )}
-      </div>
-
-      <div className="relative space-y-4 px-6 pb-8">
-        {recordingNow && (
-          <p aria-live="polite">
-            <span className="block text-7xl font-semibold tabular-nums">{seconds}</span>
-            <span className="text-lg">
-              {MAX_SECONDS - seconds <= 5 ? `${MAX_SECONDS - seconds} seconds left` : "Listening. Tap the square when you're done."}
-            </span>
-          </p>
-        )}
-        {stage.kind === "ready" && <p className="text-lg">Tap the button and start talking.</p>}
-        {stage.kind === "asking" && <p className="text-lg">Your phone may ask to use the microphone. Please allow it.</p>}
-
-        {(stage.kind === "review" || stage.kind === "sending" || stage.kind === "send-failed") && (
-          <>
-            <p className="text-2xl font-semibold">Got it. Sounds good?</p>
-            {previewUrl && (
-              // The person can hear their own note before it goes to the family.
-              <audio src={previewUrl} controls className="w-full" aria-label="Your note" />
-            )}
-            {stage.kind === "send-failed" && (
-              <p role="alert" className="bg-white px-4 py-3 text-ink">{stage.message}</p>
-            )}
-            {stage.kind === "sending" && slow && (
-              // Sending includes turning the note into text, so a few seconds is normal, not a sleeping server.
-              <p role="status" className="text-base text-white">
-                Listening to your note. If the radio was asleep, this can take up to a minute.
-              </p>
-            )}
-            {stage.kind === "send-failed" && !stage.canRetry ? (
-              <Button tone="white" onClick={again}>Record again</Button>
-            ) : (
-              <Button tone="white" onClick={send} disabled={stage.kind === "sending"}>
-                {stage.kind === "sending" ? "Adding to the show…" : stage.kind === "send-failed" ? "Try sending again" : "Add to the show"}
-              </Button>
-            )}
-            {stage.kind !== "sending" && <TextLink onClick={again}>Record again</TextLink>}
-          </>
-        )}
-      </div>
+        </div>
+      ) : (
+        <div className="relative mt-auto flex flex-col gap-4 px-6 pb-8">
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-[28px] font-semibold leading-[1.1] tracking-[-0.03em]">Got it. Sounds good?</p>
+            {previewUrl && <Preview url={previewUrl} />}
+          </div>
+          {stage.kind === "send-failed" && (
+            <p role="alert" className="bg-white px-4 py-3 text-ink">{stage.message}</p>
+          )}
+          {stage.kind === "sending" && slow && (
+            // Sending includes turning the note into text, so a few seconds is normal, not a sleeping server.
+            <p role="status" className="text-[17px] text-white">
+              Listening to your note. If the radio was asleep, this can take up to a minute.
+            </p>
+          )}
+          {stage.kind === "send-failed" && !stage.canRetry ? (
+            <Button tone="white" onClick={again}>Record again</Button>
+          ) : (
+            <Button tone="white" onClick={send} disabled={stage.kind === "sending"}>
+              {stage.kind === "sending" ? "Adding to the show…" : stage.kind === "send-failed" ? "Try sending again" : "Add to the show"}
+            </Button>
+          )}
+          <div className="min-h-[44px]">{stage.kind !== "sending" && <TextLink onClick={again}>Record again</TextLink>}</div>
+        </div>
+      )}
     </main>
+  );
+}
+
+/** A round button to hear your own note before it goes to the family. */
+function Preview({ url }: { url: string }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  function toggle() {
+    const el = audio.current;
+    if (!el) return;
+    if (el.paused) el.play().catch(() => setPlaying(false));
+    else el.pause();
+  }
+  return (
+    <>
+      <audio ref={audio} src={url} preload="auto" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)} />
+      <button type="button" onClick={toggle} aria-label={playing ? "Pause your note" : "Hear your note"}
+        className="flex size-[72px] shrink-0 items-center justify-center rounded-full bg-white text-ink">
+        {playing ? <PauseIcon /> : <PlayIcon />}
+      </button>
+    </>
+  );
+}
+
+export function PlayIcon({ className = "size-7" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 40 40" className={`ml-1 ${className}`} aria-hidden="true">
+      <path d="M9 3 L37 20 L9 37 Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function PauseIcon({ className = "size-7" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+      <path d="M8 4h9v32H8zM23 4h9v32h-9z" fill="currentColor" />
+    </svg>
   );
 }

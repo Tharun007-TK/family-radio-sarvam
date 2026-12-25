@@ -3,6 +3,7 @@
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Coil } from "@/components/Coil";
+import { COLORS, dp } from "@/lib/design";
 import { Button, ErrorText, Field, TextLink, Waking, inputClass } from "@/components/ui";
 import { LANGUAGES, OfflineError, api, getToken, setListenIn, setToken, type Joined, type ShowLanguage } from "@/lib/api";
 
@@ -43,17 +44,20 @@ function JoinForm() {
   }
 
   return (
-    <main className="flex flex-1 flex-col">
-      <header className="on-dark relative overflow-hidden bg-peacock px-6 pb-8 pt-5 text-white">
-        <Coil color="#ffb81c" className="pointer-events-none absolute -right-[15%] -top-[20%] w-3/5" />
-        <div className="relative">
+    <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-peacock text-white">
+      <Coil color={COLORS.turmeric} turns={3} at={{ right: -120, top: -86, size: 460 }} />
+      <header className="relative flex flex-1 flex-col px-6 pt-5" style={{ paddingBottom: dp(32) }}>
+        <div>
           <TextLink href="/">Back</TextLink>
-          <h1 className="mt-28 text-5xl">{familyName ?? "Your family"} wants to hear from you.</h1>
         </div>
+        <h1 className="font-semibold tracking-[-0.04em] [overflow-wrap:anywhere]"
+          style={{ fontSize: dp(46), lineHeight: 0.95, marginTop: dp(198) }}>
+          {familyName ?? "Your family"} wants to hear from you.
+        </h1>
       </header>
-      <form action={submit} className="flex flex-1 flex-col gap-5 px-6 py-6">
+      <form action={submit} className="on-light relative flex flex-col gap-[18px] bg-white px-6 pb-7 pt-[26px] text-ink">
         {alreadyIn && (
-          <p className="border-l-4 border-peacock px-4 py-2">
+          <p className="border-l-4 border-peacock px-4 py-2 text-[17px]">
             This phone is already in a family. Joining here moves it to this family.{" "}
             <TextLink href="/today">Stay in my family</TextLink>
           </p>
@@ -71,7 +75,7 @@ function JoinForm() {
         </Field>
         <ErrorText message={error} />
         <Waking show={slow} />
-        <div className="mt-auto pt-4">
+        <div className="pt-[6px]">
           <Button type="submit" disabled={busy}>{busy ? "Joining…" : "Join the family"}</Button>
         </div>
       </form>

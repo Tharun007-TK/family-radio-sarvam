@@ -2,34 +2,79 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Coil } from "@/components/Coil";
+import { Coil, turnsFor } from "@/components/Coil";
 import { MeGate } from "@/components/MeGate";
 import { Recorder } from "@/components/Recorder";
+import { Arrow } from "@/components/ui";
+import { COLORS, dp } from "@/lib/design";
 import { languageName, type Me } from "@/lib/api";
 
-// Each note gets a flat colour band; the coil inside grows with the length of the note.
+// Each person gets a flat colour band. The longer they spoke, the taller the band and the longer its coil.
 const BANDS = [
-  { bg: "bg-turmeric text-ink", coil: "#d7301f" },
-  { bg: "bg-peacock text-white", coil: "#ffb81c" },
-  { bg: "bg-lotus text-ink", coil: "#16120e" },
-  { bg: "bg-ink text-white", coil: "#ffffff" },
+  { bg: "bg-turmeric text-ink", coil: COLORS.kumkum },
+  { bg: "bg-peacock text-white", coil: COLORS.turmeric },
+  { bg: "bg-lotus text-ink", coil: COLORS.ink },
+  { bg: "bg-ink text-white", coil: COLORS.white },
 ];
 
+type Speaker = { id: string; name: string; seconds: number; languages: string[] };
+
+/** One row per person, in the order they first spoke today, with their notes added together. */
+function speakersOf(me: Me): Speaker[] {
+  const byId = new Map<string, Speaker>();
+  for (const note of me.notes) {
+    const s = byId.get(note.member_id) ?? { id: note.member_id, name: note.member_name, seconds: 0, languages: [] };
+    s.seconds += note.duration;
+    const language = languageName(note.spoken_language);
+    if (!s.languages.includes(language)) s.languages.push(language);
+    byId.set(note.member_id, s);
+  }
+  return [...byId.values()];
+}
+
+/** "Tamil", "Tamil and English", "Tamil, English and Hindi". */
+function joinWords(words: string[]): string {
+  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
 function SpeakIcon() {
-  return <span className="block size-6 shrink-0 rounded-full bg-white" aria-hidden="true" />;
+  return (
+    <svg viewBox="0 0 26 26" className="size-[26px] shrink-0" aria-hidden="true">
+      <circle cx="13" cy="13" r="11" fill="currentColor" />
+    </svg>
+  );
 }
 function PlayIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="size-6 shrink-0" aria-hidden="true">
-      <path d="M6 4l14 8-14 8z" fill="currentColor" />
+    <svg viewBox="0 0 26 26" className="size-[26px] shrink-0" aria-hidden="true">
+      <path d="M5 2 L24 13 L5 24 Z" fill="currentColor" />
     </svg>
+  );
+}
+
+function SpeakerBand({ speaker, index, mine }: { speaker: Speaker; index: number; mine: boolean }) {
+  const band = BANDS[index % BANDS.length];
+  // From the design: 21 seconds is 240 px tall, 10 seconds is 115 px.
+  const height = Math.min(300, Math.max(124, Math.round(speaker.seconds * 11.4)));
+  const coilSize = Math.round(height * 1.1 + 45);
+  return (
+    <li className={`relative flex flex-col justify-between overflow-hidden px-6 py-4 ${band.bg}`} style={{ height: dp(height) }}>
+      <Coil color={band.coil} turns={turnsFor(speaker.seconds)}
+        at={{ right: Math.round(2 - (height - 115) * 0.46), top: -30, size: coilSize }} />
+      <h2 className="relative text-[34px] font-semibold leading-none tracking-[-0.03em]">
+        {speaker.name}{mine ? ", you" : ""}
+      </h2>
+      <p className="relative text-[17px] font-semibold">
+        {Math.round(speaker.seconds)} seconds, {joinWords(speaker.languages)}
+      </p>
+    </li>
   );
 }
 
 function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
   const [recording, setRecording] = useState(false);
-  const speakers = new Set(me.notes.map((n) => n.member_id));
-  const iSpoke = speakers.has(me.member.id);
+  const speakers = speakersOf(me);
+  const iSpoke = speakers.some((s) => s.id === me.member.id);
 
   if (recording) {
     return (
@@ -43,74 +88,61 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
     );
   }
 
+  if (speakers.length === 0) {
+    return (
+      <main className="relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-white px-6 pb-7 pt-6 text-ink">
+        {/* One short arc: nobody has spoken yet. */}
+        <Coil color={COLORS.kumkum} turns={1} at={{ left: -432, top: 146, size: 1100 }} />
+        <header className="relative flex items-center justify-between">
+          <h1 className="font-semibold tracking-[-0.04em]" style={{ fontSize: dp(64), lineHeight: 0.9 }}>Today</h1>
+          <Link href="/family" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
+            Family
+          </Link>
+        </header>
+        <h2 className="relative mt-[72px] font-semibold tracking-[-0.04em]" style={{ fontSize: dp(40), lineHeight: 0.95 }}>
+          It&apos;s quiet in here.
+        </h2>
+        <p className="relative mt-4 text-[19px] leading-[1.4]">Be the first to speak. The show begins with one voice.</p>
+        <button type="button" onClick={() => setRecording(true)}
+          className="relative mt-auto flex min-h-[84px] w-full items-center justify-between bg-kumkum px-[22px] text-2xl font-semibold text-white">
+          <span>Speak first</span>
+          <Arrow />
+        </button>
+      </main>
+    );
+  }
+
   return (
-    <main className="flex flex-1 flex-col">
-      <header className="flex items-start justify-between gap-4 px-6 pb-5 pt-6">
-        <h1 className="text-6xl">Today</h1>
-        <div className="pt-1 text-right">
-          {me.notes.length > 0 && (
-            <p className="text-base">{speakers.size} of {me.members.length} have spoken</p>
-          )}
-          <Link href="/family" className="inline-block py-2 font-semibold underline underline-offset-4">
+    <main className="flex min-h-dvh flex-1 flex-col bg-white text-ink">
+      <header className="flex items-end justify-between gap-4 px-6 pb-4 pt-5">
+        <h1 className="font-semibold tracking-[-0.04em]" style={{ fontSize: dp(64), lineHeight: 0.9 }}>Today</h1>
+        <p className="text-right text-base leading-[1.25]">
+          {speakers.length} of {me.members.length} have spoken<br />
+          <Link href="/family" className="inline-flex min-h-[44px] items-center font-semibold underline underline-offset-4">
             {me.family.name}
           </Link>
-        </div>
+        </p>
       </header>
 
-      {me.notes.length === 0 ? (
-        <section className="flex flex-1 flex-col px-6">
-          <h2 className="mt-8 text-4xl">It&apos;s quiet in here.</h2>
-          <p className="mt-4 text-lg">Be the first to speak. The show begins with one voice.</p>
-          <div className="mt-auto flex justify-center overflow-hidden pt-10">
-            <Coil color="#d7301f" className="w-4/5 translate-y-1/3" />
-          </div>
-        </section>
-      ) : (
-        <ul className="flex-1">
-          {me.notes.map((note, i) => {
-            const band = BANDS[i % BANDS.length];
-            const mine = note.member_id === me.member.id;
-            return (
-              <li key={note.id} className={`relative overflow-hidden px-6 py-5 ${band.bg}`}>
-                <Coil
-                  color={band.coil}
-                  className="pointer-events-none absolute -right-6 top-1/2 -translate-y-1/2"
-                  // A longer voice note shows more of the coil.
-                  style={{ width: `${30 + Math.min(note.duration, 29) * 2}%` }}
-                />
-                <div className="relative pr-24">
-                  <p className="text-3xl font-semibold">{note.member_name}{mine ? ", you" : ""}</p>
-                  <p className="mt-6 text-base font-semibold">
-                    {Math.round(note.duration)} seconds, {languageName(note.spoken_language)}
-                  </p>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <ul>
+        {speakers.map((s, i) => <SpeakerBand key={s.id} speaker={s} index={i} mine={s.id === me.member.id} />)}
+      </ul>
 
-      <footer className="space-y-4 px-6 pb-8 pt-5">
-        {me.notes.length > 0 && !iSpoke && <p className="text-2xl font-semibold">Waiting to hear from you.</p>}
-        {me.notes.length === 0 ? (
+      <footer className="flex flex-1 flex-col justify-between gap-5 px-6 pb-6 pt-[18px]">
+        {!iSpoke ? (
+          <p className="text-[28px] font-semibold leading-[1.1] tracking-[-0.03em]">Waiting to hear from you.</p>
+        ) : <span />}
+        <div className="grid grid-cols-2 gap-[10px]">
           <button type="button" onClick={() => setRecording(true)}
-            className="flex min-h-20 w-full items-center justify-between bg-kumkum px-5 text-2xl font-semibold text-white">
-            <span>Speak first</span>
+            className="flex min-h-[72px] items-center justify-between bg-kumkum px-[18px] text-[20px] font-semibold text-white">
+            <span>Speak</span>
             <SpeakIcon />
           </button>
-        ) : (
-          <div className="grid grid-cols-2 gap-3">
-            <button type="button" onClick={() => setRecording(true)}
-              className="flex min-h-20 items-center justify-between bg-kumkum px-5 text-xl font-semibold text-white">
-              <span>Speak</span>
-              <SpeakIcon />
-            </button>
-            <Link href="/show" className="flex min-h-20 items-center justify-between bg-ink px-5 text-xl font-semibold text-white">
-              <span>Listen</span>
-              <PlayIcon />
-            </Link>
-          </div>
-        )}
+          <Link href="/show" className="flex min-h-[72px] items-center justify-between bg-ink px-[18px] text-[20px] font-semibold text-white">
+            <span>Listen</span>
+            <PlayIcon />
+          </Link>
+        </div>
       </footer>
     </main>
   );

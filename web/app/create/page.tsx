@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Coil } from "@/components/Coil";
+import { COLORS, dp } from "@/lib/design";
 import { InviteBlock } from "@/components/InviteBlock";
 import { Button, ErrorText, Field, TextLink, Waking, inputClass } from "@/components/ui";
 import { LANGUAGES, OfflineError, api, setListenIn, setToken, type Family, type Joined, type ShowLanguage } from "@/lib/api";
@@ -38,14 +39,17 @@ export default function CreateFamily() {
 
   return (
     <main className="flex flex-1 flex-col">
-      <header className="on-dark relative overflow-hidden bg-kumkum px-6 pb-6 pt-5 text-white">
-        <Coil color="#ffb81c" className="pointer-events-none absolute -right-[18%] -top-[30%] w-3/5" />
+      <header className="on-dark relative flex shrink-0 flex-col justify-between overflow-hidden bg-kumkum px-6 pb-[22px] pt-5 text-white"
+        style={{ height: dp(236) }}>
+        <Coil color={COLORS.turmeric} turns={3} at={{ right: -90, top: -96, size: 380 }} />
         <div className="relative">
           <TextLink href="/">Back</TextLink>
-          <h1 className="mt-16 text-5xl">Who&apos;s in your family?</h1>
         </div>
+        <h1 className="relative font-semibold tracking-[-0.04em]" style={{ fontSize: dp(46), lineHeight: 0.95 }}>
+          Who&apos;s in<br />your family?
+        </h1>
       </header>
-      <form action={submit} className="flex flex-1 flex-col gap-5 px-6 py-6">
+      <form action={submit} className="flex flex-1 flex-col gap-4 px-6 pb-7 pt-6">
         <Field label="Family name">
           <input name="family_name" required maxLength={60} autoComplete="off" className={inputClass} />
         </Field>
@@ -62,7 +66,7 @@ export default function CreateFamily() {
         </Field>
         <ErrorText message={error} />
         <Waking show={slow} />
-        <div className="mt-auto pt-4">
+        <div className="mt-auto">
           <Button type="submit" disabled={busy}>{busy ? "Creating…" : "Create family"}</Button>
         </div>
       </form>

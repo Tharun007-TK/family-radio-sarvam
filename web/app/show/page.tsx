@@ -1,19 +1,25 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Coil } from "@/components/Coil";
+import { Dial } from "@/components/Dial";
 import { MeGate } from "@/components/MeGate";
+import { PauseIcon, PlayIcon } from "@/components/Recorder";
 import { StateScreen } from "@/components/StateScreen";
 import { Button, ButtonLink, TextLink, Waking } from "@/components/ui";
+import { COLORS, dp } from "@/lib/design";
 import {
-  ApiError, LANGUAGES, OfflineError, api, getLastShow, introLines, getListenIn, languageName, setLastShow,
-  type Episode, type Me, type ShowLanguage,
+  ApiError, LANGUAGES, OfflineError, api, getLastShow, getListenIn, languageName, setLastShow,
+  type Episode, type Me, type Member, type ShowLanguage, type TimelinePart,
 } from "@/lib/api";
 
 type View =
   | { kind: "starting" }
   | { kind: "making"; episode: Episode }
-  | { kind: "ready"; episode: Episode }
+  | { kind: "made"; episode: Episode } // just finished making: "Your show is ready."
+  | { kind: "ready"; episode: Episode; autoPlay: boolean }
+  | { kind: "call"; episode: Episode }
   | { kind: "failed"; message: string }
   | { kind: "no-notes"; message: string }
   | { kind: "limit"; message: string }
@@ -22,11 +28,9 @@ type View =
 
 const POLL_MS = 3000;
 
-const MAKING_WORDS: Record<string, string> = {
-  queued: "Getting the studio ready…",
-  writing: "Writing the host's lines…",
-  recording: "Recording your host…",
-};
+// The steps on the Making screen follow the show's real status.
+const MAKING_STEPS = ["Listening to everyone.", "Writing your show.", "Warming up the host.", "Your show is ready."];
+const STEP_OF: Record<string, number> = { queued: 0, writing: 1, recording: 2, ready: 3 };
 
 function Show({ me }: { me: Me }) {
   const [language, setLanguage] = useState<ShowLanguage>(() => getListenIn(me.member.language));
@@ -44,6 +48,7 @@ function Show({ me }: { me: Me }) {
   const follow = useCallback(async (episode: Episode, myRun: number) => {
     // Ask for the status every few seconds until the show is ready or has failed.
     let current = episode;
+    const wasMadeNow = current.status !== "ready";
     while (current.status !== "ready" && current.status !== "failed") {
       if (run.current !== myRun) return;
       setView({ kind: "making", episode: current });
@@ -53,7 +58,8 @@ function Show({ me }: { me: Me }) {
     if (run.current !== myRun) return;
     if (current.status === "ready") {
       setLastShow(current.id);
-      setView({ kind: "ready", episode: current });
+      // A show made just now gets its "ready" moment; a show that already existed plays straight away.
+      setView(wasMadeNow ? { kind: "made", episode: current } : { kind: "ready", episode: current, autoPlay: false });
     } else {
       setView({ kind: "failed", message: current.error || "The show didn't come together." });
     }
@@ -88,22 +94,15 @@ function Show({ me }: { me: Me }) {
     start(language);
   }, [language, start]);
 
-  if (view.kind === "starting" || view.kind === "making") {
-    const words = view.kind === "making" ? MAKING_WORDS[view.episode.status] : "Tuning in…";
+  if (view.kind === "starting" || view.kind === "making" || view.kind === "made") {
+    const step = view.kind === "starting" ? 0 : STEP_OF[view.episode.status] ?? 0;
     return (
-      <main className="on-dark flex min-h-dvh flex-1 flex-col overflow-hidden bg-ink text-white" aria-busy="true">
-        <div className="flex flex-1 items-center justify-center">
-          <Coil color="#ffb81c" className="w-4/5 motion-safe:animate-[spin_6s_linear_infinite]" />
-        </div>
-        <div className="space-y-4 px-6 pb-10">
-          <h1 className="text-5xl">Making your show.</h1>
-          <p className="text-lg" role="status">{words}</p>
-          <p className="text-base">This takes about half a minute. Everyone&apos;s real voices are going in.</p>
-          <Waking show={slow} dark />
-          <TextLink href="/today">Back to today</TextLink>
-        </div>
-      </main>
+      <Making step={step} slow={slow} episode={view.kind === "made" ? view.episode : null}
+        onPlay={() => view.kind === "made" && setView({ kind: "ready", episode: view.episode, autoPlay: true })} />
     );
+  }
+  if (view.kind === "call") {
+    return <CallScreen me={me} episode={view.episode} />;
   }
   if (view.kind === "failed") {
     return (
@@ -150,20 +149,82 @@ function Show({ me }: { me: Me }) {
     );
   }
 
-  return <Ready me={me} episode={view.episode} language={language} onLanguage={setLanguage} />;
+  return (
+    <Ready me={me} episode={view.episode} autoPlay={view.autoPlay} language={language} onLanguage={setLanguage}
+      onCall={() => setView({ kind: "call", episode: view.episode })} />
+  );
 }
 
-function Ready({ me, episode, language, onLanguage }: {
-  me: Me; episode: Episode; language: ShowLanguage; onLanguage: (l: ShowLanguage) => void;
+/** "2 voices, 41 seconds, in Tamil." from the show's timeline. */
+function showSummary(episode: Episode): string {
+  const timeline = episode.script?.timeline;
+  const inLanguage = `in ${languageName(episode.language)}`;
+  if (!timeline?.length) return `Your host, ${inLanguage}.`;
+  const voices = new Set(timeline.filter((p) => p.kind === "note").map((p) => p.name)).size;
+  const seconds = Math.round(timeline[timeline.length - 1].end);
+  return `${voices} ${voices === 1 ? "voice" : "voices"}, ${seconds} seconds, ${inLanguage}.`;
+}
+
+function Making({ step, slow, episode, onPlay }: {
+  step: number; slow: boolean; episode: Episode | null; onPlay: () => void;
+}) {
+  const ready = episode !== null;
+  return (
+    <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-ink text-white" aria-busy={!ready}>
+      <Coil color={COLORS.turmeric} spin={!ready} at={{ left: -45, top: 60, size: 480 }} />
+      <div className="relative mt-auto flex flex-col gap-5 px-6 pb-7">
+        <h1 className="font-semibold tracking-[-0.04em]" style={{ fontSize: dp(52), lineHeight: 0.94, minHeight: dp(98) }}>
+          {MAKING_STEPS[ready ? 3 : step]}
+        </h1>
+        <p className="text-[18px] leading-[1.4]" aria-live="polite">
+          {ready ? showSummary(episode) : "You can leave this screen. We will keep working."}
+        </p>
+        {/* Three bars light up as the show is written, voiced and finished. */}
+        <div className="grid grid-cols-3 gap-[6px]" aria-hidden="true">
+          {[1, 2, 3].map((n) => (
+            <span key={n} className="h-[10px]" style={{ background: (ready ? 3 : step) >= n ? COLORS.turmeric : "#5a534b" }} />
+          ))}
+        </div>
+        <Waking show={slow} dark />
+        <div className="flex min-h-[64px] items-center">
+          {ready ? (
+            <Button tone="turmeric" onClick={onPlay} icon={<PlayIcon className="size-6" />}>Play the show</Button>
+          ) : (
+            <TextLink href="/today">Back to today</TextLink>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/** Which part of the show is playing at this moment. Gaps between parts count as the part before. */
+function partAt(timeline: TimelinePart[] | undefined, seconds: number): TimelinePart | null {
+  if (!timeline) return null;
+  let found: TimelinePart | null = null;
+  for (const part of timeline) if (seconds >= part.start) found = part;
+  return found;
+}
+
+function Ready({ me, episode, autoPlay, language, onLanguage, onCall }: {
+  me: Me; episode: Episode; autoPlay: boolean; language: ShowLanguage;
+  onLanguage: (l: ShowLanguage) => void; onCall: () => void;
 }) {
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
+  const [now, setNow] = useState(0);
   const [src, setSrc] = useState(episode.audio_url ?? "");
   const refreshed = useRef(false); // fetch a fresh link at most once, so a broken file can't loop
   const script = episode.script;
   const caller = episode.call_member;
   // One show is shared by everyone in this language. If the suggested person is you, we don't ask you to call yourself.
-  const showCall = caller && caller.id !== me.member.id;
+  const showCall = Boolean(caller && caller.id !== me.member.id);
+
+  // While someone's own recording plays, the screen says whose voice it is.
+  const part = playing ? partAt(script?.timeline, now) : null;
+  const voice = part?.kind === "note" ? part.name : null;
+  const line = voice ? `Now, ${voice}'s own voice.` : script?.title ?? "Today's show";
+  const who = voice ? "Always the real recording, never a copy." : `Your host, in ${languageName(episode.language)}.`;
 
   async function refreshLink() {
     // Audio links expire within an hour. If the page was left open, get a fresh one.
@@ -173,7 +234,7 @@ function Ready({ me, episode, language, onLanguage }: {
       const fresh = await api<Episode>(`/episodes/${episode.id}`);
       if (fresh.audio_url) setSrc(fresh.audio_url);
     } catch {
-      /* the player shows its own error */
+      /* the play button simply stays paused */
     }
   }
 
@@ -184,77 +245,95 @@ function Ready({ me, episode, language, onLanguage }: {
     else el.pause();
   }
 
+  useEffect(() => {
+    // "Play the show" on the Making screen was the tap; start playing as soon as this screen opens.
+    if (autoPlay) audio.current?.play().catch(() => undefined);
+  }, [autoPlay]);
+
   return (
-    <main className="flex flex-1 flex-col">
-      <section className="bg-turmeric px-6 pb-8 pt-5 text-ink">
-        <nav className="flex justify-between">
-          <TextLink href="/today">Today</TextLink>
-          {showCall && <a href="#call" className="inline-block py-2 font-semibold underline underline-offset-4">Who to call</a>}
-        </nav>
-        <h1 className="mt-8 text-5xl">{script?.title ?? "Today's show"}</h1>
-        <p className="mt-4 text-lg">Your host, in {languageName(episode.language)}.</p>
-        <div className="mt-6 grid grid-cols-2 gap-2" role="group" aria-label="Show language">
-          {LANGUAGES.map((l) => (
-            <button key={l.code} type="button" onClick={() => onLanguage(l.code)} aria-pressed={language === l.code}
-              className={`min-h-14 border-2 border-ink text-lg font-semibold ${language === l.code ? "bg-ink text-turmeric" : "bg-turmeric text-ink"}`}>
-              {l.name}
+    <main className="relative flex flex-1 flex-col overflow-hidden bg-turmeric text-ink" style={{ minHeight: `max(100dvh, ${dp(700)})` }}>
+      <div className="relative flex flex-col gap-[14px] px-6 pt-7">
+        <nav className="flex min-h-[44px] items-center justify-between">
+          <Link href="/today" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">Today</Link>
+          {showCall && (
+            <button type="button" onClick={onCall}
+              className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
+              Who to call
             </button>
-          ))}
-        </div>
-      </section>
+          )}
+        </nav>
+        <h1 className="font-semibold tracking-[-0.04em] [overflow-wrap:anywhere]" style={{ fontSize: dp(52), lineHeight: 0.95 }}>
+          {line}
+        </h1>
+        <p className="text-[18px] leading-[1.35]" aria-live="polite">{who}</p>
+      </div>
 
-      <section className="on-dark relative overflow-hidden bg-ink px-6 py-10 text-white">
-        <Coil color="#d7301f" className="pointer-events-none absolute left-1/2 top-1/2 w-[85%] -translate-x-1/2 -translate-y-1/2" />
-        <div className="relative flex flex-col items-center gap-6">
-          <button type="button" onClick={toggle} aria-label={playing ? "Pause the show" : "Play the show"}
-            className="flex size-28 items-center justify-center rounded-full bg-white text-ink">
-            {playing ? (
-              <span className="flex gap-2" aria-hidden="true"><span className="h-10 w-3 bg-ink" /><span className="h-10 w-3 bg-ink" /></span>
-            ) : (
-              <svg viewBox="0 0 24 24" className="ml-1 size-12" aria-hidden="true"><path d="M6 4l14 8-14 8z" fill="currentColor" /></svg>
-            )}
-          </button>
-          <audio ref={audio} src={src} controls preload="metadata" className="w-full"
-            onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
-            onError={refreshLink} />
-        </div>
-      </section>
+      <Dial stations={LANGUAGES} value={language} onChange={(code) => onLanguage(code as ShowLanguage)}
+        label="Show language" centerFromBottom={120}>
+        <button type="button" onClick={toggle} aria-label={playing ? "Pause the show" : "Play the show"}
+          className="flex size-full items-center justify-center rounded-full bg-white text-ink">
+          {playing ? <PauseIcon className="size-10" /> : <PlayIcon className="size-10" />}
+        </button>
+      </Dial>
 
-      {script && (
-        <section className="space-y-4 px-6 py-8">
-          <h2 className="text-3xl">What the host says</h2>
-          <div className={`space-y-4 text-lg leading-relaxed ${episode.language === "en-IN" ? "" : "font-indic"}`}
-            lang={episode.language.slice(0, 2)}>
-            <p>{script.opening}</p>
-            {introLines(script).map((line, i) => <p key={i}>{line}</p>)}
-            <p>{script.closing}</p>
+      <audio ref={audio} src={src} preload="metadata"
+        onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
+        onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)}
+        onEnded={() => {
+          setPlaying(false);
+          // Each show ends with one person worth calling.
+          if (showCall) onCall();
+        }}
+        onError={refreshLink} />
+    </main>
+  );
+}
+
+/** "this morning", "this afternoon" or "this evening", from when the note was recorded. */
+function partOfDay(iso: string): string {
+  const hour = new Date(iso).getHours();
+  return hour < 12 ? "this morning" : hour < 17 ? "this afternoon" : "this evening";
+}
+
+function CallScreen({ me, episode }: { me: Me; episode: Episode }) {
+  const caller = episode.call_member as Member;
+  const reason = episode.script?.call_reason;
+  const note = me.notes.find((n) => n.member_id === caller.id);
+  const from = note
+    ? `From ${partOfDay(note.created_at)}'s note, in ${languageName(note.spoken_language)}.`
+    : "From today's note.";
+  // Long names get a smaller headline so they still fit.
+  const size = Math.max(52, Math.min(96, Math.round(96 * 7 / Math.max(7, caller.name.length + 1))));
+
+  return (
+    <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-peacock text-white">
+      <Coil color={COLORS.turmeric} at={{ left: 60, top: 170, size: 520 }} />
+      <h1 className="relative px-6 font-semibold tracking-[-0.05em] [overflow-wrap:anywhere]"
+        style={{ fontSize: dp(size), lineHeight: 0.84, paddingTop: dp(40) }}>
+        Call<br />{caller.name}.
+      </h1>
+      <section className="on-light relative mt-auto flex flex-col gap-[18px] bg-white px-6 pb-5 pt-6 text-ink">
+        {reason && (
+          <div>
+            <p className="text-[28px] font-semibold leading-[1.1] tracking-[-0.025em]">&ldquo;{reason}&rdquo;</p>
+            <p className="mt-[10px] text-[17px] leading-[1.35]">{from}</p>
           </div>
-          <p className="text-base">Between these lines, everyone&apos;s own recordings play in full.</p>
-        </section>
-      )}
-
-      {showCall && caller && script && (
-        <section id="call" className="on-dark bg-peacock px-6 pb-8 pt-10 text-white">
-          <h2 className="text-6xl">Call {caller.name}.</h2>
-          <blockquote className="mt-8 bg-white px-5 py-5 text-ink">
-            <p className="text-2xl font-semibold">&ldquo;{script.call_reason}&rdquo;</p>
-            <p className="mt-2 text-base">From {caller.name}&apos;s note today.</p>
-          </blockquote>
-          <div className="mt-5">
-            {caller.phone ? (
-              <a href={`tel:${caller.phone.replace(/[^\d+]/g, "")}`}
-                className="flex min-h-16 w-full items-center justify-between bg-kumkum px-5 text-xl font-semibold text-white">
-                <span>Call now</span>
-                <svg viewBox="0 0 24 24" className="size-7" aria-hidden="true">
-                  <path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" fill="currentColor" />
-                </svg>
-              </a>
-            ) : (
-              <p className="text-lg">{caller.name} hasn&apos;t shared a phone number here. Give them a ring tonight.</p>
-            )}
-          </div>
-        </section>
-      )}
+        )}
+        {caller.phone ? (
+          <a href={`tel:${caller.phone.replace(/[^\d+]/g, "")}`}
+            className="flex min-h-[76px] items-center justify-between bg-kumkum px-[22px] text-2xl font-semibold text-white">
+            <span>Call now</span>
+            <svg viewBox="0 0 24 24" className="size-7" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinejoin="round">
+              <path d="M5 3h4l2 5-2.5 1.8a12 12 0 0 0 5.7 5.7L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z" />
+            </svg>
+          </a>
+        ) : (
+          <p className="text-[19px] leading-[1.4]">{caller.name} hasn&apos;t added a phone number to Family Radio yet.</p>
+        )}
+        <Link href="/today" className="inline-flex min-h-[44px] items-center self-center text-[17px] font-semibold underline underline-offset-4">
+          Not now
+        </Link>
+      </section>
     </main>
   );
 }
