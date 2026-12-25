@@ -7,6 +7,7 @@ the real API or spend credits.
 
 import base64
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,13 +25,16 @@ class Transcript:
 
 
 class SarvamClient:
-    def __init__(self, api_key: str | None = None):
+    def __init__(self, api_key: str | None = None, on_cost: Callable[[str, float], None] | None = None):
         self._client = SarvamAI(api_subscription_key=api_key or config.sarvam_api_key())
         self.total_cost = 0.0  # estimated rupees spent by this client
+        self.on_cost = on_cost  # called as on_cost(kind, rupees) after every call, e.g. to save it
 
-    def _log_cost(self, what: str, rupees: float) -> None:
+    def _log_cost(self, kind: str, detail: str, rupees: float) -> None:
         self.total_cost += rupees
-        log.info("Sarvam %s: about Rs %.3f (running total Rs %.3f)", what, rupees, self.total_cost)
+        log.info("Sarvam %s, %s: about Rs %.3f (running total Rs %.3f)", kind, detail, rupees, self.total_cost)
+        if self.on_cost:
+            self.on_cost(kind, rupees)
 
     def transcribe(self, wav_path: Path, seconds: float, keyterms: list[str]) -> Transcript:
         with open(wav_path, "rb") as audio:
@@ -41,7 +45,7 @@ class SarvamClient:
                 language_code="unknown",
                 keyterms=keyterms or None,
             )
-        self._log_cost(f"speech to text, {seconds:.1f}s", seconds / 60 * config.PRICE_STT_PER_MINUTE)
+        self._log_cost("speech_to_text", f"{seconds:.1f}s", seconds / 60 * config.PRICE_STT_PER_MINUTE)
         return Transcript(text=response.transcript or "", language=response.language_code)
 
     def chat(self, messages: list[dict], schema: dict | None, max_tokens: int) -> str:
@@ -64,7 +68,7 @@ class SarvamClient:
                 usage.prompt_tokens * config.PRICE_CHAT_INPUT_PER_MILLION
                 + usage.completion_tokens * config.PRICE_CHAT_OUTPUT_PER_MILLION
             ) / 1_000_000
-            self._log_cost(f"script, {usage.prompt_tokens} in / {usage.completion_tokens} out tokens", rupees)
+            self._log_cost("script", f"{usage.prompt_tokens} in / {usage.completion_tokens} out tokens", rupees)
         return response.choices[0].message.content or ""
 
     def speak(self, text: str, language: str, voice: config.Voice) -> bytes:
@@ -78,6 +82,6 @@ class SarvamClient:
             speech_sample_rate=config.SAMPLE_RATE,
         )
         price = config.PRICE_TTS_PER_1000_CHARS.get(voice.model, 3.00)
-        self._log_cost(f"voice {voice.model}, {len(text)} chars", len(text) / 1000 * price)
+        self._log_cost("voice", f"{voice.model}, {len(text)} chars", len(text) / 1000 * price)
         # We send one text, so we get back one WAV file.
         return base64.b64decode(response.audios[0])

@@ -1,0 +1,304 @@
+"""API tests with an in-memory store and a fake Sarvam client: no database, no network, no credits."""
+
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import config
+from app.fake_sarvam import FakeSarvam
+from app.fake_store import FakeStore
+from app.jobs import FAILED_MESSAGE, RESTART_MESSAGE
+from app.main import create_app
+from app.security import INVITE_ALPHABET
+
+
+def build(store=None, sarvam=None):
+    store = store or FakeStore()
+    sarvam = sarvam or FakeSarvam()
+
+    def factory(on_cost):
+        sarvam.on_cost = on_cost
+        return sarvam
+
+    return store, sarvam, create_app(store, factory)
+
+
+@pytest.fixture
+def env(make_audio):
+    store, sarvam, app = build()
+    with TestClient(app) as client:
+        yield SimpleNamespace(client=client, store=store, sarvam=sarvam, make_audio=make_audio)
+
+
+def auth(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def new_family(client, family="Pickle House", name="Meera", language="en-IN"):
+    r = client.post("/families", json={"family_name": family, "name": name, "language": language})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def join(client, code, name="Arjun", language="ta-IN"):
+    return client.post("/families/join", json={"invite_code": code, "name": name, "language": language})
+
+
+def send_note(env, token, filename="note.webm", seconds=3):
+    path = env.make_audio(filename, seconds=seconds)
+    with open(path, "rb") as f:
+        return env.client.post("/notes", headers=auth(token), files={"file": (filename, f, "audio/webm")})
+
+
+def make_show(env, token, language="ta-IN"):
+    return env.client.post("/episodes", headers=auth(token), json={"language": language})
+
+
+# --- families, invites and tokens ---
+
+def test_create_family_gives_a_token_and_a_long_random_invite_code(env):
+    data = new_family(env.client)
+    code = data["family"]["invite_code"]
+    assert len(code) >= 10 and all(ch in INVITE_ALPHABET for ch in code)
+    stored = next(iter(env.store.members.values()))
+    assert data["token"] not in str(stored)  # only the hash is stored
+    assert len(stored["token_hash"]) == 64
+
+
+def test_join_with_invite_code_typed_loosely(env):
+    family = new_family(env.client)
+    code = family["family"]["invite_code"]
+    loose = f"{code[:4].lower()}-{code[4:8]}-{code[8:]}"
+    r = join(env.client, loose)
+    assert r.status_code == 201
+    assert r.json()["family"]["id"] == family["family"]["id"]
+
+
+def test_wrong_invite_code_is_refused_kindly(env):
+    r = join(env.client, "WRONGCODE99")
+    assert r.status_code == 404
+    assert "doesn't match a family" in r.json()["detail"]
+
+
+def test_join_attempts_are_limited_by_ip(env):
+    for _ in range(config.JOIN_ATTEMPTS_PER_WINDOW):
+        join(env.client, "WRONGCODE99")
+    r = join(env.client, "WRONGCODE99")
+    assert r.status_code == 429
+
+
+def test_only_tamil_and_english_are_offered(env):
+    r = env.client.post("/families", json={"family_name": "X", "name": "Y", "language": "hi-IN"})
+    assert r.status_code == 422
+
+
+def test_requests_without_a_valid_token_are_refused(env):
+    assert env.client.get("/me").status_code == 401
+    assert env.client.get("/me", headers=auth("made-up-token")).status_code == 401
+
+
+def test_me_shows_family_members_and_todays_notes(env):
+    family = new_family(env.client)
+    arjun = join(env.client, family["family"]["invite_code"]).json()
+    send_note(env, arjun["token"])
+    me = env.client.get("/me", headers=auth(family["token"])).json()
+    assert [m["name"] for m in me["members"]] == ["Meera", "Arjun"]
+    assert me["notes"][0]["member_name"] == "Arjun"
+    assert me["family"]["invite_code"] == family["family"]["invite_code"]
+
+
+# --- notes ---
+
+def test_a_note_is_converted_transcribed_once_and_stored_privately(env):
+    family = new_family(env.client)
+    r = send_note(env, family["token"])
+    assert r.status_code == 201, r.text
+    note = r.json()
+    assert note["transcript"].startswith("Fake words")
+    assert note["duration"] == pytest.approx(3, abs=0.2)
+    assert len(env.sarvam.transcribe_calls) == 1
+    assert env.sarvam.transcribe_calls[0]["keyterms"] == ["Meera"]
+    stored = env.store.notes[note["id"]]
+    assert stored["audio_path"] == f"{family['family']['id']}/notes/{note['id']}.wav"
+    assert stored["audio_path"] in env.store.files
+
+
+def test_unreadable_upload_is_refused_before_any_sarvam_call(env):
+    family = new_family(env.client)
+    r = env.client.post("/notes", headers=auth(family["token"]), files={"file": ("x.webm", b"not audio", "audio/webm")})
+    assert r.status_code == 422
+    assert "couldn't read this recording" in r.json()["detail"]
+    assert env.sarvam.transcribe_calls == []
+
+
+def test_too_long_note_is_refused_before_any_sarvam_call(env):
+    family = new_family(env.client)
+    r = send_note(env, family["token"], "long.webm", seconds=31)
+    assert r.status_code == 422
+    assert "under 30 seconds" in r.json()["detail"]
+    assert env.sarvam.transcribe_calls == []
+
+
+def test_daily_note_limit(env, monkeypatch):
+    monkeypatch.setattr(config, "NOTES_PER_FAMILY_PER_DAY", 2)
+    family = new_family(env.client)
+    assert send_note(env, family["token"], "a.webm").status_code == 201
+    assert send_note(env, family["token"], "b.webm").status_code == 201
+    r = send_note(env, family["token"], "c.webm")
+    assert r.status_code == 429
+    assert "again tomorrow" in r.json()["detail"]
+
+
+def test_daily_rupee_budget_stops_sarvam_calls(make_audio, monkeypatch):
+    monkeypatch.setattr(config, "DAILY_RUPEE_LIMIT", 1.0)
+    store, sarvam, app = build(sarvam=FakeSarvam(cost_per_call=0.6))
+    with TestClient(app) as client:
+        env = SimpleNamespace(client=client, store=store, sarvam=sarvam, make_audio=make_audio)
+        family = new_family(client)
+        assert send_note(env, family["token"], "a.webm").status_code == 201  # Rs 0.6 spent
+        assert send_note(env, family["token"], "b.webm").status_code == 201  # Rs 1.2 spent
+        r = send_note(env, family["token"], "c.webm")
+        assert r.status_code == 429
+        assert "limit for today" in r.json()["detail"]
+        assert len(sarvam.transcribe_calls) == 2
+        assert store.total_cost_since("2000-01-01") == pytest.approx(1.2)
+        assert {c["family_id"] for c in store.costs} == {family["family"]["id"]}
+
+
+# --- episodes ---
+
+def test_a_show_is_made_in_the_background_and_can_be_played(env):
+    family = new_family(env.client)
+    arjun = join(env.client, family["family"]["invite_code"]).json()
+    send_note(env, family["token"], "meera.webm")
+    send_note(env, arjun["token"], "arjun.webm")
+
+    r = make_show(env, family["token"])
+    assert r.status_code == 202
+    episode = env.client.get(f"/episodes/{r.json()['id']}", headers=auth(arjun["token"])).json()
+    assert episode["status"] == "ready"
+    assert set(episode["script"]) >= {"title", "intro_1", "intro_2", "call_note_number", "call_reason"}
+    assert episode["call_member"]["name"] == "Meera"  # the fake always suggests note 1
+    assert "expires_in=3600" in episode["audio_url"]
+    assert any(path.endswith(f"/episodes/{episode['id']}.mp3") for path in env.store.files)
+
+
+def test_asking_for_the_same_show_twice_costs_nothing(env):
+    family = new_family(env.client)
+    send_note(env, family["token"])
+    first = make_show(env, family["token"]).json()
+    calls = (len(env.sarvam.transcribe_calls), len(env.sarvam.chat_calls), len(env.sarvam.speak_calls))
+
+    again = make_show(env, family["token"])
+    assert again.status_code == 200
+    assert again.json()["id"] == first["id"]
+    assert (len(env.sarvam.transcribe_calls), len(env.sarvam.chat_calls), len(env.sarvam.speak_calls)) == calls
+
+
+def test_a_new_note_or_another_language_makes_a_new_show(env):
+    family = new_family(env.client)
+    send_note(env, family["token"], "a.webm")
+    tamil = make_show(env, family["token"], "ta-IN").json()
+    english = make_show(env, family["token"], "en-IN").json()
+    send_note(env, family["token"], "b.webm")
+    tamil_again = make_show(env, family["token"], "ta-IN").json()
+    assert len({tamil["id"], english["id"], tamil_again["id"]}) == 3
+
+
+def test_no_show_before_anyone_has_spoken(env):
+    family = new_family(env.client)
+    r = make_show(env, family["token"])
+    assert r.status_code == 409
+    assert "Leave a note first" in r.json()["detail"]
+
+
+def test_daily_episode_limit(env, monkeypatch):
+    monkeypatch.setattr(config, "EPISODES_PER_FAMILY_PER_DAY", 1)
+    family = new_family(env.client)
+    send_note(env, family["token"])
+    assert make_show(env, family["token"], "ta-IN").status_code == 202
+    r = make_show(env, family["token"], "en-IN")
+    assert r.status_code == 429
+    assert "That's all for today" in r.json()["detail"]
+
+
+def test_a_failed_show_can_be_made_again_and_still_counts(env):
+    family = new_family(env.client)
+    send_note(env, family["token"])
+    env.sarvam.chat_replies = ["broken", "broken", "broken"]
+    failed = make_show(env, family["token"]).json()
+    failed = env.client.get(f"/episodes/{failed['id']}", headers=auth(family["token"])).json()
+    assert failed["status"] == "failed"
+    assert failed["error"] == FAILED_MESSAGE
+
+    retry = make_show(env, family["token"])
+    assert retry.status_code == 202
+    assert retry.json()["id"] != failed["id"]
+    assert env.client.get(f"/episodes/{retry.json()['id']}", headers=auth(family["token"])).json()["status"] == "ready"
+    assert env.store.count_episodes_since(family["family"]["id"], "2000-01-01") == 2
+
+
+def test_server_restart_marks_unfinished_shows_as_failed(make_audio):
+    store = FakeStore()
+    family = store.create_family("F", "ABCDEFGHJK")
+    stuck = store.create_episode({"family_id": family["id"], "language": "ta-IN", "notes_hash": "h", "note_ids": []})
+    store.update_episode(stuck["id"], {"status": "recording"})
+    _, _, app = build(store=store)
+    with TestClient(app):
+        pass  # starting the app runs the startup check
+    assert store.episodes[stuck["id"]]["status"] == "failed"
+    assert store.episodes[stuck["id"]]["error"] == RESTART_MESSAGE
+
+
+# --- deleting ---
+
+def test_deleting_my_note_removes_its_audio_and_every_show_that_used_it(env):
+    family = new_family(env.client)
+    note = send_note(env, family["token"]).json()
+    show = make_show(env, family["token"]).json()
+    show_audio = env.store.episodes[show["id"]]["audio_path"]
+    note_audio = env.store.notes[note["id"]]["audio_path"]
+
+    r = env.client.delete(f"/notes/{note['id']}", headers=auth(family["token"]))
+    assert r.status_code == 204
+    assert note["id"] not in env.store.notes and note_audio not in env.store.files
+    assert show["id"] not in env.store.episodes and show_audio not in env.store.files
+
+
+def test_i_cannot_delete_someone_elses_note_in_my_family(env):
+    family = new_family(env.client)
+    arjun = join(env.client, family["family"]["invite_code"]).json()
+    note = send_note(env, arjun["token"]).json()
+    r = env.client.delete(f"/notes/{note['id']}", headers=auth(family["token"]))
+    assert r.status_code == 403
+    assert note["id"] in env.store.notes
+
+
+# --- one family can never reach another family's things ---
+
+def test_another_family_cannot_see_read_or_delete_anything(env):
+    a = new_family(env.client, family="Family A", name="Meera")
+    b = new_family(env.client, family="Family B", name="Ravi")
+    note = send_note(env, a["token"]).json()
+    show = make_show(env, a["token"]).json()
+
+    # B's view of today has none of A's notes, and B cannot make a show from them.
+    assert env.client.get("/me", headers=auth(b["token"])).json()["notes"] == []
+    assert make_show(env, b["token"]).status_code == 409
+
+    # A's show and its audio link: "not found" for B, the same as a show that does not exist.
+    r = env.client.get(f"/episodes/{show['id']}", headers=auth(b["token"]))
+    assert r.status_code == 404 and "audio_url" not in r.text
+
+    # A's note cannot be deleted by B, and is still there.
+    assert env.client.delete(f"/notes/{note['id']}", headers=auth(b["token"])).status_code == 404
+    assert note["id"] in env.store.notes and show["id"] in env.store.episodes
+
+
+def test_made_up_ids_are_simply_not_found(env):
+    family = new_family(env.client)
+    assert env.client.get("/episodes/not-a-uuid", headers=auth(family["token"])).status_code == 404
+    assert env.client.get("/episodes/00000000-0000-0000-0000-000000000000",
+                          headers=auth(family["token"])).status_code == 404
+    assert env.client.delete("/notes/not-a-uuid", headers=auth(family["token"])).status_code == 404

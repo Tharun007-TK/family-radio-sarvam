@@ -72,3 +72,22 @@ def sarvam_api_key() -> str:
     if not key:
         raise RuntimeError("SARVAM_API_KEY is missing. Add it to api/.env.")
     return key
+
+
+# --- Phase 2: server settings ---
+SUPABASE_URL = os.getenv("SUPABASE_URL", "")
+SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY", "")  # secret / service role key: server only
+AUDIO_BUCKET = "audio"
+
+# Credit protection
+NOTES_PER_FAMILY_PER_DAY = int(os.getenv("NOTES_PER_FAMILY_PER_DAY", "20"))
+EPISODES_PER_FAMILY_PER_DAY = int(os.getenv("EPISODES_PER_FAMILY_PER_DAY", "6"))
+DAILY_RUPEE_LIMIT = float(os.getenv("DAILY_RUPEE_LIMIT", "50"))  # all families together
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+SIGNED_URL_SECONDS = 3600  # audio links stop working within an hour
+JOIN_ATTEMPTS_PER_WINDOW = 10
+JOIN_WINDOW_SECONDS = 15 * 60
+
+# The web app's address, for CORS. Comma-separated.
+WEB_ORIGINS = [o.strip() for o in os.getenv("WEB_ORIGINS", "http://localhost:3000").split(",") if o.strip()]

@@ -8,6 +8,7 @@ English show from the same notes only pay for transcription once.
 """
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -61,14 +62,20 @@ def prepare_notes(client, notes: list[Note], workdir: Path) -> list[PreparedNote
     return prepared
 
 
-def make_episode(client, notes: list[PreparedNote], language: str, out_dir: Path) -> Episode:
+def make_episode(client, notes: list[PreparedNote], language: str, out_dir: Path,
+                 on_stage: Callable[[str], None] | None = None) -> Episode:
+    """on_stage, if given, is called with "writing" and then "recording", so the server can save progress."""
     if language not in config.VOICES:
         raise ValueError(f"No host voice is set up for {language}. Set up: {', '.join(config.VOICES)}")
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    if on_stage:
+        on_stage("writing")
     script = write_script(client, [NoteForScript(n.name, n.transcript) for n in notes], language)
     call_member = notes[script.call_note_number - 1].name  # the number was checked in parse_script
 
+    if on_stage:
+        on_stage("recording")
     mp3 = record_show(client, script, [n.wav_path for n in notes], language, out_dir,
                       out_dir / f"episode_{language}.mp3")
     for leftover in out_dir.glob(f"{language}_host_*.wav"):

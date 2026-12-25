@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 from app import audio, cli
 from app.episode import EmptyNoteError, Note, make_episode, prepare_notes
 from app.fake_sarvam import FakeSarvam
-from app.main import app
+from app.fake_store import FakeStore
+from app.main import create_app
 from app.script import Script
 from app.voice import show_order
 
@@ -117,6 +118,6 @@ def test_command_line_runs_end_to_end_with_the_fake_client(two_notes, tmp_path, 
 
 
 def test_health():
-    response = TestClient(app).get("/health")
+    response = TestClient(create_app(FakeStore(), lambda on_cost: FakeSarvam())).get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}

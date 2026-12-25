@@ -1,10 +1,350 @@
-"""The Family Radio API. Phase 1 has only the health check; the endpoints come in Phase 2."""
+"""The Family Radio API.
 
-from fastapi import FastAPI
+Who is asking: every request after joining sends `Authorization: Bearer <token>`. We look up the
+member by the token's hash, and every note, episode and audio link is checked against that
+member's family. Another family's things answer "not found", the same as things that don't exist.
+"""
 
-app = FastAPI(title="Family Radio API")
+import hashlib
+import logging
+import re
+import tempfile
+import uuid
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field, field_validator
+
+from app import audio, config
+from app.jobs import RESTART_MESSAGE, run_episode_job
+from app.security import RateLimiter, hash_token, new_invite_code, new_token, normalise_invite_code, today_start_utc
+from app.transcribe import transcribe_note
+
+log = logging.getLogger("family_radio.api")
+router = APIRouter()
+
+LANGUAGE_MESSAGE = "Please choose Tamil or English."
+PHONE_PATTERN = re.compile(r"^\+?[0-9][0-9 -]{5,18}$")
 
 
-@app.get("/health")
+# --- request bodies ---
+
+class MemberDetails(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    language: str
+    phone: str | None = Field(default=None, max_length=20)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Please tell us your name.")
+        return value
+
+    @field_validator("language")
+    @classmethod
+    def known_language(cls, value: str) -> str:
+        if value not in config.VOICES:
+            raise ValueError(LANGUAGE_MESSAGE)
+        return value
+
+    @field_validator("phone")
+    @classmethod
+    def clean_phone(cls, value: str | None) -> str | None:
+        value = (value or "").strip()
+        if not value:
+            return None
+        if not PHONE_PATTERN.match(value):
+            raise ValueError("That phone number doesn't look right. Use digits, and + for the country code.")
+        return value
+
+
+class NewFamily(MemberDetails):
+    family_name: str = Field(min_length=1, max_length=60)
+
+    @field_validator("family_name")
+    @classmethod
+    def clean_family_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Please give your family a name.")
+        return value
+
+
+class JoinFamily(MemberDetails):
+    invite_code: str = Field(min_length=1, max_length=40)
+
+
+class NewEpisode(BaseModel):
+    language: str
+
+    @field_validator("language")
+    @classmethod
+    def known_language(cls, value: str) -> str:
+        if value not in config.VOICES:
+            raise ValueError(LANGUAGE_MESSAGE)
+        return value
+
+
+# --- helpers ---
+
+def get_store(request: Request):
+    return request.app.state.store
+
+
+def current_member(request: Request, authorization: str | None = Header(default=None)) -> dict:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Please join your family again from your invite link.")
+    member = get_store(request).get_member_by_token_hash(hash_token(authorization.removeprefix("Bearer ").strip()))
+    if member is None:
+        raise HTTPException(401, "Please join your family again from your invite link.")
+    return member
+
+
+def client_ip(request: Request) -> str:
+    # On Render the real address is the last one its proxy added to X-Forwarded-For.
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[-1].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def valid_uuid(value: str) -> bool:
+    try:
+        uuid.UUID(value)
+        return True
+    except ValueError:
+        return False
+
+
+def check_daily_budget(store) -> None:
+    if store.total_cost_since(today_start_utc()) >= config.DAILY_RUPEE_LIMIT:
+        raise HTTPException(429, "Family Radio has reached its limit for today. Please try again tomorrow.")
+
+
+def public_family(family: dict) -> dict:
+    return {"id": family["id"], "name": family["name"], "invite_code": family["invite_code"]}
+
+
+def public_member(member: dict) -> dict:
+    return {"id": member["id"], "name": member["name"], "language": member["language"], "phone": member["phone"]}
+
+
+def public_note(note: dict, member_name: str) -> dict:
+    return {
+        "id": note["id"], "member_id": note["member_id"], "member_name": member_name,
+        "duration": note["duration"], "transcript": note["transcript"],
+        "spoken_language": note["spoken_language"], "created_at": note["created_at"],
+    }
+
+
+def episode_response(store, episode: dict) -> dict:
+    call_member = None
+    if episode["nudge_member_id"]:
+        member = next((m for m in store.list_members(episode["family_id"]) if m["id"] == episode["nudge_member_id"]), None)
+        if member:
+            call_member = public_member(member)
+    audio_url = None
+    if episode["status"] == "ready" and episode["audio_path"]:
+        audio_url = store.signed_audio_url(episode["audio_path"], config.SIGNED_URL_SECONDS)
+    return {
+        "id": episode["id"], "language": episode["language"], "status": episode["status"],
+        "error": episode["error"], "script": episode["script"], "call_member": call_member,
+        "audio_url": audio_url, "created_at": episode["created_at"],
+    }
+
+
+def remove_episode(store, episode: dict) -> None:
+    if episode.get("audio_path"):
+        store.remove_audio([episode["audio_path"]])
+    store.delete_episode(episode["id"])
+
+
+# --- endpoints ---
+
+@router.get("/health")
 def health() -> dict:
     return {"status": "ok"}
+
+
+@router.post("/families", status_code=201)
+def create_family(body: NewFamily, request: Request) -> dict:
+    store = get_store(request)
+    family = store.create_family(body.family_name, new_invite_code())
+    token = new_token()
+    member = store.create_member(family["id"], body.name, body.language, body.phone, hash_token(token))
+    return {"token": token, "family": public_family(family), "member": public_member(member)}
+
+
+@router.post("/families/join", status_code=201)
+def join_family(body: JoinFamily, request: Request) -> dict:
+    if not request.app.state.join_limiter.allow(client_ip(request)):
+        raise HTTPException(429, "Too many tries. Please wait 15 minutes and try again.")
+    store = get_store(request)
+    family = store.get_family_by_invite(normalise_invite_code(body.invite_code))
+    if family is None:
+        raise HTTPException(404, "That invite code doesn't match a family. Please check it and try again.")
+    token = new_token()
+    member = store.create_member(family["id"], body.name, body.language, body.phone, hash_token(token))
+    return {"token": token, "family": public_family(family), "member": public_member(member)}
+
+
+@router.get("/me")
+def me(request: Request, member: dict = Depends(current_member)) -> dict:
+    store = get_store(request)
+    family = store.get_family(member["family_id"])
+    members = store.list_members(member["family_id"])
+    names = {m["id"]: m["name"] for m in members}
+    notes = store.list_notes_since(member["family_id"], today_start_utc())
+    return {
+        "member": public_member(member),
+        "family": public_family(family),
+        "members": [public_member(m) for m in members],
+        "notes": [public_note(n, names.get(n["member_id"], "")) for n in notes],
+    }
+
+
+@router.post("/notes", status_code=201)
+def create_note(request: Request, file: UploadFile = File(...), member: dict = Depends(current_member)) -> dict:
+    store = get_store(request)
+    family_id = member["family_id"]
+    if len(store.list_notes_since(family_id, today_start_utc())) >= config.NOTES_PER_FAMILY_PER_DAY:
+        raise HTTPException(429, f"Your family has left {config.NOTES_PER_FAMILY_PER_DAY} notes today. "
+                                 "New notes can be added again tomorrow.")
+    check_daily_budget(store)
+
+    data = file.file.read(config.MAX_UPLOAD_BYTES + 1)
+    if len(data) > config.MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "This recording is too large. Please keep notes under 30 seconds.")
+    if not data:
+        raise HTTPException(422, "We couldn't read this recording. Please record it again.")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        upload = Path(tmp) / "upload"
+        upload.write_bytes(data)
+        try:
+            wav = audio.to_wav(upload, Path(tmp) / "note.wav")
+            seconds = audio.check_note_length(wav)
+        except audio.AudioError as e:
+            raise HTTPException(422, str(e)) from e
+
+        names = [m["name"] for m in store.list_members(family_id)]
+        client = request.app.state.sarvam_factory(lambda kind, rupees: store.add_cost(family_id, kind, rupees))
+        try:
+            transcript = transcribe_note(client, wav, seconds, names)
+        except Exception as e:
+            log.exception("Transcription failed")
+            raise HTTPException(503, "We couldn't listen to your note just now. Please try sending it again.") from e
+        if not transcript.text:
+            raise HTTPException(422, "We couldn't hear any words. Please try again, a little closer to the phone.")
+
+        note_id = str(uuid.uuid4())
+        audio_path = f"{family_id}/notes/{note_id}.wav"
+        store.upload_audio(audio_path, wav.read_bytes(), "audio/wav")
+
+    note = store.create_note({
+        "id": note_id, "family_id": family_id, "member_id": member["id"], "audio_path": audio_path,
+        "transcript": transcript.text, "spoken_language": transcript.language, "duration": round(seconds, 1),
+    })
+    return public_note(note, member["name"])
+
+
+@router.delete("/notes/{note_id}", status_code=204)
+def delete_note(note_id: str, request: Request, member: dict = Depends(current_member)) -> Response:
+    store = get_store(request)
+    note = store.get_note(note_id) if valid_uuid(note_id) else None
+    if note is None or note["family_id"] != member["family_id"]:
+        raise HTTPException(404, "We couldn't find that note.")
+    if note["member_id"] != member["id"]:
+        raise HTTPException(403, "You can only delete your own notes.")
+    # Delete means delete: every show that used this note goes too, with its audio.
+    for episode in store.list_episodes_with_note(note_id):
+        if episode["family_id"] == member["family_id"]:
+            remove_episode(store, episode)
+    store.remove_audio([note["audio_path"]])
+    store.delete_note(note_id)
+    return Response(status_code=204)
+
+
+@router.post("/episodes")
+def create_episode(body: NewEpisode, request: Request, background: BackgroundTasks,
+                   member: dict = Depends(current_member)) -> JSONResponse:
+    store = get_store(request)
+    family_id = member["family_id"]
+    since = today_start_utc()
+    notes = store.list_notes_since(family_id, since)
+    if not notes:
+        raise HTTPException(409, "Nobody has spoken yet today. Leave a note first.")
+
+    note_ids = [n["id"] for n in notes]
+    notes_hash = hashlib.sha256(",".join(note_ids).encode()).hexdigest()
+
+    # Same notes, same language: reuse the show. This costs nothing.
+    existing = store.find_episode(family_id, body.language, notes_hash)
+    if existing and existing["status"] != "failed":
+        return JSONResponse(episode_response(store, existing), status_code=200)
+
+    if store.count_episodes_since(family_id, since) >= config.EPISODES_PER_FAMILY_PER_DAY:
+        raise HTTPException(429, f"That's all for today. Your family has made {config.EPISODES_PER_FAMILY_PER_DAY} "
+                                 "new shows today. You can still replay them. New shows start again tomorrow.")
+    check_daily_budget(store)
+
+    if existing:  # a failed show: keep it (it still counts toward today's limit) but free its slot
+        store.update_episode(existing["id"], {"notes_hash": f"{notes_hash}:failed:{existing['id']}"})
+
+    episode = store.create_episode({
+        "family_id": family_id, "language": body.language, "notes_hash": notes_hash, "note_ids": note_ids,
+    })
+    if episode is None:  # someone else asked at the same moment; share their show
+        return JSONResponse(episode_response(store, store.find_episode(family_id, body.language, notes_hash)))
+
+    background.add_task(run_episode_job, store, request.app.state.sarvam_factory, episode["id"])
+    return JSONResponse(episode_response(store, episode), status_code=202)
+
+
+@router.get("/episodes/{episode_id}")
+def get_episode(episode_id: str, request: Request, member: dict = Depends(current_member)) -> dict:
+    store = get_store(request)
+    episode = store.get_episode(episode_id) if valid_uuid(episode_id) else None
+    if episode is None or episode["family_id"] != member["family_id"]:
+        raise HTTPException(404, "We couldn't find that show.")
+    return episode_response(store, episode)
+
+
+# --- the app ---
+
+def create_app(store=None, sarvam_factory=None) -> FastAPI:
+    """Tests pass a FakeStore and a FakeSarvam factory. The real server builds Supabase and Sarvam at startup."""
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        logging.basicConfig(level=logging.INFO)
+        if app.state.store is None:
+            from app.store import SupabaseStore
+            app.state.store = SupabaseStore()
+        if app.state.sarvam_factory is None:
+            from app.sarvam import SarvamClient
+            app.state.sarvam_factory = lambda on_cost: SarvamClient(on_cost=on_cost)
+        # Shows that were being made when the server stopped will never finish. Mark them failed.
+        stuck = app.state.store.fail_unfinished_episodes(RESTART_MESSAGE)
+        if stuck:
+            log.info("Marked %d unfinished episode(s) as failed after a restart", stuck)
+        yield
+
+    app = FastAPI(title="Family Radio API", lifespan=lifespan)
+    app.state.store = store
+    app.state.sarvam_factory = sarvam_factory
+    app.state.join_limiter = RateLimiter(config.JOIN_ATTEMPTS_PER_WINDOW, config.JOIN_WINDOW_SECONDS)
+    app.add_middleware(
+        CORSMiddleware, allow_origins=config.WEB_ORIGINS,
+        allow_methods=["GET", "POST", "DELETE"], allow_headers=["Authorization", "Content-Type"],
+    )
+    app.include_router(router)
+    return app
+
+
+app = create_app()

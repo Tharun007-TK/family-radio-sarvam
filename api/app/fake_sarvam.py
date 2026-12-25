@@ -46,7 +46,8 @@ def valid_script_reply(messages: list[dict]) -> str:
 
 
 class FakeSarvam:
-    def __init__(self, chat_replies: list[str] | None = None, transcripts: dict[str, str] | None = None):
+    def __init__(self, chat_replies: list[str] | None = None, transcripts: dict[str, str] | None = None,
+                 cost_per_call: float = 0.0):
         # chat_replies: replies to give in order; when they run out, a valid script is returned.
         self.chat_replies = list(chat_replies or [])
         self.transcripts = transcripts or {}
@@ -54,18 +55,28 @@ class FakeSarvam:
         self.chat_calls: list[dict] = []
         self.speak_calls: list[dict] = []
         self.total_cost = 0.0
+        self.cost_per_call = cost_per_call  # pretend price, to test the daily rupee budget
+        self.on_cost = None  # same hook as SarvamClient.on_cost
+
+    def _charge(self, kind: str) -> None:
+        self.total_cost += self.cost_per_call
+        if self.on_cost:
+            self.on_cost(kind, self.cost_per_call)
 
     def transcribe(self, wav_path: Path, seconds: float, keyterms: list[str]) -> Transcript:
         self.transcribe_calls.append({"path": Path(wav_path), "seconds": seconds, "keyterms": keyterms})
+        self._charge("speech_to_text")
         text = self.transcripts.get(Path(wav_path).name, f"Fake words from {Path(wav_path).stem}.")
         return Transcript(text=text, language="ta-IN")
 
     def chat(self, messages: list[dict], schema: dict | None, max_tokens: int) -> str:
         self.chat_calls.append({"messages": messages, "schema": schema, "max_tokens": max_tokens})
+        self._charge("script")
         if self.chat_replies:
             return self.chat_replies.pop(0)
         return valid_script_reply(messages)
 
     def speak(self, text: str, language: str, voice: config.Voice) -> bytes:
         self.speak_calls.append({"text": text, "language": language, "voice": voice})
+        self._charge("voice")
         return tone_wav(min(3.0, 0.3 + len(text) * 0.02))
