@@ -1,0 +1,83 @@
+"""A thin wrapper around the Sarvam SDK.
+
+The rest of the app only uses these three methods: transcribe, chat and speak.
+Tests pass a FakeSarvam with the same three methods instead, so tests never call
+the real API or spend credits.
+"""
+
+import base64
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+
+from sarvamai import SarvamAI
+
+from app import config
+
+log = logging.getLogger("family_radio.sarvam")
+
+
+@dataclass
+class Transcript:
+    text: str
+    language: str | None
+
+
+class SarvamClient:
+    def __init__(self, api_key: str | None = None):
+        self._client = SarvamAI(api_subscription_key=api_key or config.sarvam_api_key())
+        self.total_cost = 0.0  # estimated rupees spent by this client
+
+    def _log_cost(self, what: str, rupees: float) -> None:
+        self.total_cost += rupees
+        log.info("Sarvam %s: about Rs %.3f (running total Rs %.3f)", what, rupees, self.total_cost)
+
+    def transcribe(self, wav_path: Path, seconds: float, keyterms: list[str]) -> Transcript:
+        with open(wav_path, "rb") as audio:
+            response = self._client.speech_to_text.transcribe(
+                file=audio,
+                model=config.STT_MODEL,
+                mode=config.STT_MODE,
+                language_code="unknown",
+                keyterms=keyterms or None,
+            )
+        self._log_cost(f"speech to text, {seconds:.1f}s", seconds / 60 * config.PRICE_STT_PER_MINUTE)
+        return Transcript(text=response.transcript or "", language=response.language_code)
+
+    def chat(self, messages: list[dict], schema: dict | None, max_tokens: int) -> str:
+        response_format = None
+        if schema is not None:
+            response_format = {
+                "type": "json_schema",
+                "json_schema": {"name": "family_radio_script", "strict": True, "schema": schema},
+            }
+        response = self._client.chat.completions_v2(
+            model=config.SCRIPT_MODEL,
+            messages=messages,
+            reasoning_effort=None,  # None turns thinking off on sarvam-105b
+            max_tokens=max_tokens,
+            response_format=response_format,
+        )
+        usage = response.usage
+        if usage:
+            rupees = (
+                usage.prompt_tokens * config.PRICE_CHAT_INPUT_PER_MILLION
+                + usage.completion_tokens * config.PRICE_CHAT_OUTPUT_PER_MILLION
+            ) / 1_000_000
+            self._log_cost(f"script, {usage.prompt_tokens} in / {usage.completion_tokens} out tokens", rupees)
+        return response.choices[0].message.content or ""
+
+    def speak(self, text: str, language: str, voice: config.Voice) -> bytes:
+        if not voice.speaker:
+            raise RuntimeError(f"No host speaker is set for {language}. Set it in api/.env.")
+        response = self._client.text_to_speech.convert(
+            text=text,
+            language_code=language,
+            model=voice.model,
+            speaker=voice.speaker,
+            speech_sample_rate=config.SAMPLE_RATE,
+        )
+        price = config.PRICE_TTS_PER_1000_CHARS.get(voice.model, 3.00)
+        self._log_cost(f"voice {voice.model}, {len(text)} chars", len(text) / 1000 * price)
+        # We send one text, so we get back one WAV file.
+        return base64.b64decode(response.audios[0])
