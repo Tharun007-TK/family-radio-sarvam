@@ -1,0 +1,100 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+// Square corners everywhere. Main buttons at least 64 px tall.
+const tones = {
+  kumkum: "bg-kumkum text-white",
+  ink: "bg-ink text-white",
+  white: "bg-white text-ink",
+  turmeric: "bg-turmeric text-ink",
+} as const;
+type Tone = keyof typeof tones;
+
+const base =
+  "flex min-h-16 w-full items-center justify-between gap-4 px-5 text-lg font-semibold disabled:opacity-60";
+
+export function Arrow() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-6 shrink-0" aria-hidden="true">
+      <path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth={2.2} />
+    </svg>
+  );
+}
+
+export function Button({
+  tone = "kumkum", children, icon = <Arrow />, ...props
+}: { tone?: Tone; icon?: ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button {...props} className={`${base} ${tones[tone]} ${props.className ?? ""}`}>
+      <span>{children}</span>
+      {icon}
+    </button>
+  );
+}
+
+export function ButtonLink({
+  tone = "kumkum", href, children, icon = <Arrow />, external = false,
+}: { tone?: Tone; href: string; children: ReactNode; icon?: ReactNode; external?: boolean }) {
+  const className = `${base} ${tones[tone]}`;
+  if (external) {
+    return (
+      <a href={href} className={className} target="_blank" rel="noopener noreferrer">
+        <span>{children}</span>
+        {icon}
+      </a>
+    );
+  }
+  return (
+    <Link href={href} className={className}>
+      <span>{children}</span>
+      {icon}
+    </Link>
+  );
+}
+
+export function TextLink({ href, children, onClick }: { href?: string; children: ReactNode; onClick?: () => void }) {
+  const className = "inline-block py-2 font-semibold underline underline-offset-4";
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className={className}>
+        {children}
+      </button>
+    );
+  }
+  return (
+    <Link href={href ?? "/"} className={className}>
+      {children}
+    </Link>
+  );
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-2 block font-semibold">{label}</span>
+      {children}
+      {hint && <span className="mt-2 block text-base">{hint}</span>}
+    </label>
+  );
+}
+
+export const inputClass = "block min-h-14 w-full border-2 border-ink bg-white px-4 text-lg";
+
+/** Shown when the free server takes a while to answer. */
+export function Waking({ show, dark = false }: { show: boolean; dark?: boolean }) {
+  if (!show) return null;
+  return (
+    <p role="status" className={`text-base ${dark ? "text-white" : "text-ink"}`}>
+      Waking up the radio. The first visit of the day can take up to a minute.
+    </p>
+  );
+}
+
+export function ErrorText({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="border-l-4 border-kumkum bg-white px-4 py-3 text-ink">
+      {message}
+    </p>
+  );
+}

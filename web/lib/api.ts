@@ -1,0 +1,191 @@
+// Talks to the Family Radio API. The browser only ever talks to api/, never to Sarvam or Supabase.
+
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+
+export const LANGUAGES = [
+  { code: "ta-IN", name: "Tamil" },
+  { code: "en-IN", name: "English" },
+] as const;
+
+export type ShowLanguage = (typeof LANGUAGES)[number]["code"];
+
+const SPOKEN_NAMES: Record<string, string> = {
+  "ta-IN": "Tamil", "en-IN": "English", "hi-IN": "Hindi", "te-IN": "Telugu", "kn-IN": "Kannada",
+  "ml-IN": "Malayalam", "bn-IN": "Bengali", "mr-IN": "Marathi", "gu-IN": "Gujarati", "pa-IN": "Punjabi",
+  "od-IN": "Odia",
+};
+
+export function languageName(code: string | null | undefined): string {
+  return (code && SPOKEN_NAMES[code]) || "another language";
+}
+
+// --- types: the shapes the API returns ---
+
+export type Member = { id: string; name: string; language: string; phone: string | null };
+export type Family = { id: string; name: string; invite_code: string };
+export type Note = {
+  id: string; member_id: string; member_name: string; duration: number;
+  transcript: string; spoken_language: string; created_at: string;
+};
+export type Me = { member: Member; family: Family; members: Member[]; notes: Note[] };
+// One fixed field per note: intro_1, intro_2... (the model never numbers the notes itself).
+export type Script = {
+  title: string; opening: string; closing: string;
+  call_note_number: number; call_reason: string; call_member?: string;
+  [intro: `intro_${number}`]: string;
+};
+
+/** The intro lines in order: intro_1, intro_2... */
+export function introLines(script: Script): string[] {
+  const lines: string[] = [];
+  for (let i = 1; script[`intro_${i}`]; i++) lines.push(script[`intro_${i}`]);
+  return lines;
+}
+export type Episode = {
+  id: string; language: string; status: "queued" | "writing" | "recording" | "ready" | "failed";
+  error: string | null; script: Script | null; call_member: Member | null;
+  audio_url: string | null; created_at: string;
+};
+export type Joined = { token: string; family: Family; member: Member };
+
+// --- the member token: random, kept only on this phone ---
+
+const TOKEN_KEY = "family-radio-token";
+const LISTEN_KEY = "family-radio-listen-in";
+const LAST_SHOW_KEY = "family-radio-last-show";
+
+export function getToken(): string | null {
+  return typeof window === "undefined" ? null : localStorage.getItem(TOKEN_KEY);
+}
+export function setToken(token: string) {
+  localStorage.setItem(TOKEN_KEY, token);
+}
+export function clearToken() {
+  localStorage.removeItem(TOKEN_KEY);
+}
+
+// The listening language is kept on this phone only (the API can make a show in any language).
+export function getListenIn(fallback: string): ShowLanguage {
+  const saved = typeof window === "undefined" ? null : localStorage.getItem(LISTEN_KEY);
+  const choice = saved || fallback;
+  return LANGUAGES.some((l) => l.code === choice) ? (choice as ShowLanguage) : "ta-IN";
+}
+export function setListenIn(code: ShowLanguage) {
+  localStorage.setItem(LISTEN_KEY, code);
+}
+
+// The last show that was ready, so "Replay the last show" works when the daily limit is reached.
+export function getLastShow(): string | null {
+  return typeof window === "undefined" ? null : localStorage.getItem(LAST_SHOW_KEY);
+}
+export function setLastShow(id: string) {
+  localStorage.setItem(LAST_SHOW_KEY, id);
+}
+
+// --- errors ---
+
+/** The API answered with an error. message is already a kind, plain sentence from the API. */
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+/** We could not reach the API at all: no signal, or the connection dropped. */
+export class OfflineError extends Error {
+  constructor() {
+    super("No signal.");
+  }
+}
+
+// --- requests ---
+
+const SLOW_AFTER_MS = 3000; // after this, tell people the free server may be waking up
+const WAKE_LIMIT_MS = 90_000; // keep retrying for up to 90 seconds while it wakes
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * One request to the API.
+ * - onSlow(true) is called if it takes more than 3 seconds, so the screen can say the radio is waking up.
+ * - If the server is still starting (no answer, or 502/503/504 from Render), it retries for up to 90 seconds.
+ * - If the phone has no signal, it throws OfflineError straight away, so nothing is lost.
+ */
+export async function api<T>(
+  path: string,
+  init: RequestInit & { json?: unknown } = {},
+  onSlow?: (slow: boolean) => void,
+): Promise<T> {
+  const headers = new Headers(init.headers);
+  const token = getToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  let body = init.body;
+  if (init.json !== undefined) {
+    headers.set("Content-Type", "application/json");
+    body = JSON.stringify(init.json);
+  }
+
+  const started = Date.now();
+  const slowTimer = setTimeout(() => onSlow?.(true), SLOW_AFTER_MS);
+  try {
+    while (true) {
+      if (typeof navigator !== "undefined" && !navigator.onLine) throw new OfflineError();
+      let response: Response;
+      try {
+        response = await fetch(`${API_URL}${path}`, { ...init, headers, body });
+      } catch {
+        // No answer. Either the phone lost signal, or the server is still waking up.
+        if (typeof navigator !== "undefined" && !navigator.onLine) throw new OfflineError();
+        if (Date.now() - started > WAKE_LIMIT_MS) throw new OfflineError();
+        await sleep(3000);
+        continue;
+      }
+      if ([502, 503, 504].includes(response.status) && Date.now() - started < WAKE_LIMIT_MS) {
+        const detail = await readDetail(response);
+        // Our own API also uses 503 for "couldn't listen to your note"; that one has a real message.
+        if (!detail) {
+          await sleep(3000);
+          continue;
+        }
+        throw new ApiError(response.status, detail);
+      }
+      if (!response.ok) {
+        throw new ApiError(response.status, (await readDetail(response)) || "Something went wrong. Please try again.");
+      }
+      if (response.status === 204) return undefined as T;
+      return (await response.json()) as T;
+    }
+  } finally {
+    clearTimeout(slowTimer);
+    onSlow?.(false);
+  }
+}
+
+async function readDetail(response: Response): Promise<string | null> {
+  try {
+    const data = await response.json();
+    if (typeof data?.detail === "string") return data.detail;
+    // FastAPI validation errors: a list. Show the first message in plain words.
+    if (Array.isArray(data?.detail) && data.detail[0]?.msg) {
+      return String(data.detail[0].msg).replace(/^Value error, /, "");
+    }
+  } catch {
+    /* not JSON */
+  }
+  return null;
+}
+
+export function inviteLink(family: Family): string {
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  // The family name rides along in the link, so the Join screen can greet people by it.
+  return `${origin}/join/${family.invite_code}?f=${encodeURIComponent(family.name)}`;
+}
+
+export function whatsappLink(family: Family): string {
+  const text = `Join ${family.name} on Family Radio. Leave a short voice note and hear everyone's day as one little radio show: ${inviteLink(family)}`;
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
+export function formatInviteCode(code: string): string {
+  return code.replace(/(.{4})(.{4})(.*)/, "$1-$2-$3");
+}

@@ -7,8 +7,12 @@ Solo entry for the Sarvam Year-End Hackathon, "Call Family More" track.
 
 ## Status
 
-Phase 1 of 5: the pipeline in `api/` turns voice notes into a finished MP3 show from the command line.
-The web app comes later. Setup, tests and usage: [api/README.md](api/README.md).
+Phase 3 of 5: a working phone app.
+
+- `api/`: FastAPI on Render. Voice notes in, a finished MP3 show out, with credit limits and privacy
+  checks. Setup, tests and deploy: [api/README.md](api/README.md).
+- `web/`: Next.js on Vercel. Create or join a family, record a note, play the show, call someone.
+  Setup, deploy and the phone test checklist: [web/README.md](web/README.md).
 
 ## How it uses Sarvam
 

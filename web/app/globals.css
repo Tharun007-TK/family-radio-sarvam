@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+/* Design colours from CLAUDE.md. Red means speak or call, turmeric means the show,
+   peacock means staying close. */
+@theme {
+  --color-kumkum: #d7301f;
+  --color-turmeric: #ffb81c;
+  --color-peacock: #0b5c5a;
+  --color-lotus: #f3a6b8;
+  --color-ink: #16120e;
+  --color-paper: #f6f4ef;
+  --font-sans: var(--font-familjen), system-ui, sans-serif;
+  --font-indic: var(--font-noto-tamil), var(--font-familjen), sans-serif;
+}
+
+html {
+  font-size: 17px; /* body text 17 px or larger */
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-weight: 500;
+}
+
+h1,
+h2 {
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 0.95;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-ink);
+  outline-offset: 3px;
+}
+
+.on-dark :focus-visible {
+  outline-color: #ffffff;
+}
