@@ -2,9 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Coil } from "@/components/Coil";
+import { Coil, turnsFor } from "@/components/Coil";
+import { dp } from "@/lib/design";
 import { InviteBlock } from "@/components/InviteBlock";
 import { MeGate } from "@/components/MeGate";
+import { Phone } from "@/components/Phone";
 import { Button, ErrorText, Field, TextLink, inputClass } from "@/components/ui";
 import {
   LANGUAGES, OfflineError, api, clearToken, getListenIn, languageName, setListenIn,
@@ -56,25 +58,29 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
 
   return (
     <main className="flex flex-1 flex-col">
-      <header className="px-6 pb-5 pt-5">
+      <header className="px-6 pb-[18px] pt-5">
         <TextLink href="/today">Today</TextLink>
-        <h1 className="mt-4 text-5xl">{me.family.name}</h1>
+        <h1 className="mt-2 font-semibold tracking-[-0.04em] [overflow-wrap:anywhere]" style={{ fontSize: dp(52), lineHeight: 0.95 }}>
+          {me.family.name}
+        </h1>
       </header>
 
       <ul>
         {me.members.map((m, i) => {
           const band = BANDS[i % BANDS.length];
+          // As on Today: the longer someone spoke today, the more turns their coil has.
+          const seconds = me.notes.filter((n) => n.member_id === m.id).reduce((t, n) => t + n.duration, 0);
           return (
-            <li key={m.id} className={`relative flex min-h-20 items-center justify-between gap-4 overflow-hidden px-6 ${band.bg}`}>
-              <span className="text-2xl font-semibold">{m.name}{m.id === me.member.id ? ", you" : ""}</span>
-              <Coil color={band.coil} className="pointer-events-none absolute right-24 w-16" />
-              <span className="relative font-semibold">{languageName(m.language)}</span>
+            <li key={m.id} className={`relative flex min-h-[84px] items-center justify-between gap-4 overflow-hidden px-6 ${band.bg}`}>
+              <Coil color={band.coil} turns={turnsFor(seconds)} at={{ right: 84, top: -8, size: 100 }} />
+              <span className="relative text-[28px] font-semibold tracking-[-0.03em]">{m.name}{m.id === me.member.id ? ", you" : ""}</span>
+              <span className="relative text-[17px] font-semibold">{languageName(m.language)}</span>
             </li>
           );
         })}
       </ul>
 
-      <section className="space-y-6 px-6 py-8">
+      <section className="mt-auto flex flex-col gap-[18px] px-6 pb-6 pt-8">
         <Button onClick={() => setInviting(true)}>Invite someone</Button>
 
         <Field label="I listen in" hint="Shows on this phone start in this language. You can switch on the show too.">
@@ -103,5 +109,5 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
 }
 
 export default function FamilyPage() {
-  return <MeGate>{(me, reload) => <Family me={me} reload={reload} />}</MeGate>;
+  return <MeGate>{(me, reload) => <Phone><Family me={me} reload={reload} /></Phone>}</MeGate>;
 }
