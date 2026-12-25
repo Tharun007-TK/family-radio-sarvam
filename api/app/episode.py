@@ -43,6 +43,7 @@ class Episode:
     mp3_path: Path
     script: Script
     call_member: str  # worked out in code from script.call_note_number
+    timeline: list[dict]  # when each part starts and ends, and whose voice it is
 
 
 def prepare_notes(client, notes: list[Note], workdir: Path) -> list[PreparedNote]:
@@ -76,14 +77,14 @@ def make_episode(client, notes: list[PreparedNote], language: str, out_dir: Path
 
     if on_stage:
         on_stage("recording")
-    mp3 = record_show(client, script, [n.wav_path for n in notes], language, out_dir,
-                      out_dir / f"episode_{language}.mp3")
+    mp3, timeline = record_show(client, script, [n.wav_path for n in notes], [n.name for n in notes],
+                                language, out_dir, out_dir / f"episode_{language}.mp3")
     for leftover in out_dir.glob(f"{language}_host_*.wav"):
         leftover.unlink()
 
     script_file = out_dir / f"episode_{language}.json"
     script_file.write_text(
-        json.dumps({**script.to_dict(), "call_member": call_member}, ensure_ascii=False, indent=2),
+        json.dumps({**script.to_dict(), "call_member": call_member, "timeline": timeline}, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
-    return Episode(language, mp3, script, call_member)
+    return Episode(language, mp3, script, call_member, timeline)

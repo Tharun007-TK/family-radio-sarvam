@@ -180,6 +180,8 @@ def test_a_show_is_made_in_the_background_and_can_be_played(env):
     assert episode["status"] == "ready"
     assert set(episode["script"]) >= {"title", "intro_1", "intro_2", "call_note_number", "call_reason"}
     assert episode["call_member"]["name"] == "Meera"  # the fake always suggests note 1
+    # The player shows whose real voice is playing from this timeline.
+    assert [p.get("name") for p in episode["script"]["timeline"] if p["kind"] == "note"] == ["Meera", "Arjun"]
     assert "expires_in=3600" in episode["audio_url"]
     assert any(path.endswith(f"/episodes/{episode['id']}.mp3") for path in env.store.files)
 

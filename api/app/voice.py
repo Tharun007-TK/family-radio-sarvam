@@ -31,11 +31,26 @@ def speak_line(client, text: str, language: str, target: Path) -> Path:
     return target
 
 
-def record_show(client, script: Script, note_wavs: list[Path], language: str, workdir: Path, target_mp3: Path) -> Path:
+def record_show(client, script: Script, note_wavs: list[Path], note_names: list[str], language: str,
+                workdir: Path, target_mp3: Path) -> tuple[Path, list[dict]]:
+    """Returns the MP3 and its timeline: when each part starts and ends, and whose voice it is.
+
+    The player uses the timeline to show "Now, Paati's own voice" while her real recording plays.
+    """
     parts: list[Path] = []
+    timeline: list[dict] = []
+    start = 0.0
+    note_number = 0
     for i, (kind, item) in enumerate(show_order(script, note_wavs)):
         if kind == "host":
-            parts.append(speak_line(client, item, language, workdir / f"{language}_host_{i:02d}.wav"))
+            part = speak_line(client, item, language, workdir / f"{language}_host_{i:02d}.wav")
+            entry = {"kind": "host"}
         else:
-            parts.append(Path(item))
-    return audio.join_to_mp3(parts, target_mp3)
+            part = Path(item)
+            entry = {"kind": "note", "name": note_names[note_number]}
+            note_number += 1
+        end = start + audio.duration(part)
+        timeline.append({**entry, "start": round(start, 2), "end": round(end, 2)})
+        start = end + audio.GAP_SECONDS  # join_to_mp3 puts this pause between parts
+        parts.append(part)
+    return audio.join_to_mp3(parts, target_mp3), timeline

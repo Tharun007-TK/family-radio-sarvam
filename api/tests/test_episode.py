@@ -53,6 +53,25 @@ def test_show_length_adds_up_in_order(two_notes, tmp_path):
     assert audio.duration(back) == pytest.approx(expected, abs=0.3)
 
 
+def test_timeline_says_who_is_speaking_and_when(two_notes, tmp_path):
+    # The player uses this to show "Now, Paati's own voice" while her real recording plays.
+    client = FakeSarvam()
+    prepared = prepare_notes(client, two_notes, tmp_path / "notes")
+    episode = make_episode(client, prepared, "en-IN", tmp_path / "out")
+    timeline = episode.timeline
+    assert [(part["kind"], part.get("name")) for part in timeline] == [
+        ("host", None), ("host", None), ("note", "Paati"), ("host", None), ("note", "Arjun"), ("host", None),
+    ]
+    assert timeline[0]["start"] == 0
+    for part, following in zip(timeline, timeline[1:]):
+        assert following["start"] == pytest.approx(part["end"] + audio.GAP_SECONDS, abs=0.02)
+    assert timeline[2]["end"] - timeline[2]["start"] == pytest.approx(3, abs=0.05)
+    back = audio.to_wav(episode.mp3_path, tmp_path / "back.wav")
+    assert timeline[-1]["end"] == pytest.approx(audio.duration(back), abs=0.3)
+    saved = json.loads(episode.mp3_path.with_suffix(".json").read_text(encoding="utf-8"))
+    assert saved["timeline"] == timeline
+
+
 def test_running_order_is_opening_then_intro_and_note_pairs_then_closing():
     script = Script("t", "open", ["intro one", "intro two"], "close", 1, "reason")
     order = show_order(script, [Path("n1.wav"), Path("n2.wav")])

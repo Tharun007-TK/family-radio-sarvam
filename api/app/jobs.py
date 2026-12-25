@@ -46,7 +46,7 @@ def run_episode_job(store, sarvam_factory, episode_id: str) -> None:
             store.upload_audio(audio_path, result.mp3_path.read_bytes(), "audio/mpeg")
 
         call_note = notes[result.script.call_note_number - 1]
-        script = {**result.script.to_dict(), "call_member": result.call_member}
+        script = {**result.script.to_dict(), "call_member": result.call_member, "timeline": result.timeline}
         store.update_episode(episode_id, {
             "status": "ready", "script": script, "audio_path": audio_path,
             "nudge_member_id": call_note["member_id"], "error": None,
