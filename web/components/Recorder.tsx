@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, OfflineError, api, type Note } from "@/lib/api";
 import { Coil } from "./Coil";
 import { StateScreen } from "./StateScreen";
-import { Button, TextLink, Waking } from "./ui";
+import { Button, TextLink } from "./ui";
 
 // Sarvam's instant speech to text takes up to 30 seconds, so we stop at 29.
 const MAX_SECONDS = 29;
@@ -229,7 +229,12 @@ export function Recorder({ onClose, onSent }: { onClose: () => void; onSent: (no
             {stage.kind === "send-failed" && (
               <p role="alert" className="bg-white px-4 py-3 text-ink">{stage.message}</p>
             )}
-            <Waking show={stage.kind === "sending" && slow} dark />
+            {stage.kind === "sending" && slow && (
+              // Sending includes turning the note into text, so a few seconds is normal, not a sleeping server.
+              <p role="status" className="text-base text-white">
+                Listening to your note. If the radio was asleep, this can take up to a minute.
+              </p>
+            )}
             {stage.kind === "send-failed" && !stage.canRetry ? (
               <Button tone="white" onClick={again}>Record again</Button>
             ) : (
