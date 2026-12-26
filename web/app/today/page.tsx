@@ -118,10 +118,13 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
   }
 
   const speak = () => setRecording(true);
-  // Two drawings of the same screen, one shown at a time: the phone screen, and from 1024 px the laptop screen.
+  // Two drawings of the same screen, one shown at a time: the phone screen, and from 1024 px the laptop
+  // screen. The laptop screen gives each person a column, which gets too narrow past four people;
+  // then the phone screen, where people stack as rows, is used on laptops too.
+  const laptop = speakers.length <= LAPTOP_MAX_SPEAKERS;
   return (
     <>
-      <Phone className="lg:hidden">
+      <Phone className={laptop ? "lg:hidden" : ""}>
         <main className="flex min-h-dvh flex-1 flex-col bg-white text-ink">
           <header className="flex items-end justify-between gap-4 px-6 pb-4 pt-5">
             <h1 className="font-semibold tracking-[-0.04em]" style={{ fontSize: dp(64), lineHeight: 0.9 }}>Today</h1>
@@ -155,9 +158,21 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
           </footer>
         </main>
       </Phone>
-      <LaptopToday me={me} speakers={speakers} iSpoke={iSpoke} onSpeak={speak} />
+      {laptop && <LaptopToday me={me} speakers={speakers} iSpoke={iSpoke} onSpeak={speak} />}
     </>
   );
+}
+
+const LAPTOP_MAX_SPEAKERS = 4;
+
+/**
+ * The design's 44 px name, made smaller (down to 26 px) when its longest word would not fit across
+ * the column, so a long name doesn't break in the middle. The column is a size container: 100cqw is
+ * the width inside its padding. A letter of this font is a little over half its size wide.
+ */
+function nameFits(name: string): string {
+  const longest = Math.max(...name.split(" ").map((w) => w.length));
+  return `clamp(26px, calc(100cqw / ${(longest * 0.58).toFixed(2)}), 44px)`;
 }
 
 /** The laptop screen: one column per person, as wide as they spoke long, then Speak and Listen. */
@@ -177,15 +192,20 @@ function LaptopToday({ me, speakers, iSpoke, onSpeak }: {
         </div>
       </header>
       <div className="flex flex-1">
-        <ul className="flex flex-[1_1_0] min-w-0" style={{ flexGrow: speakers.reduce((t, s) => t + Math.max(s.seconds, 6), 0) }}>
+        <ul className="flex min-w-0 flex-1">
           {speakers.map((s, i) => {
             const band = BANDS[i % BANDS.length];
             return (
-              <li key={s.id} className={`relative flex min-w-0 flex-col justify-between overflow-hidden p-6 ${band.bg}`}
+              <li key={s.id} className={`screen-column relative flex min-w-0 flex-col justify-between overflow-hidden p-6 ${band.bg}`}
                 style={{ flex: `${Math.max(s.seconds, 6)} 1 0px` }}>
                 <Coil color={band.coil} turns={turnsFor(s.seconds)}
-                  style={{ position: "absolute", left: 8, top: 110, width: Math.max(300, s.seconds * 22), height: Math.max(300, s.seconds * 22) }} />
-                <h2 className="relative text-[44px] font-semibold leading-[0.95] tracking-[-0.04em] [overflow-wrap:anywhere]">
+                  style={{
+                    position: "absolute", left: 8, top: 110, aspectRatio: "1",
+                    // As drawn: about as wide as the column. Never wider, so the coil isn't cut off.
+                    width: `min(${Math.max(300, s.seconds * 22)}px, calc(100% - 16px))`, height: "auto",
+                  }} />
+                <h2 className="relative font-semibold leading-[0.95] tracking-[-0.04em] [overflow-wrap:anywhere]"
+                  style={{ fontSize: nameFits(s.name + (s.id === me.member.id ? ", you" : "")) }}>
                   {s.name}{s.id === me.member.id ? ", you" : ""}
                 </h2>
                 <div className="relative text-[19px] leading-[1.4]">
@@ -196,7 +216,8 @@ function LaptopToday({ me, speakers, iSpoke, onSpeak }: {
             );
           })}
         </ul>
-        <div className="flex min-w-[300px] flex-col justify-between pb-8 pl-6 pr-10 pt-6" style={{ flex: "13 1 0px" }}>
+        {/* Speak and Listen: a fixed 300 px, as in the design (about 290 of 1280). The people share the rest. */}
+        <div className="flex w-[300px] shrink-0 flex-col justify-between pb-8 pl-6 pr-10 pt-6">
           {!iSpoke ? (
             <p className="text-[44px] font-semibold leading-[0.95] tracking-[-0.04em]">Waiting to hear from you.</p>
           ) : <span />}
