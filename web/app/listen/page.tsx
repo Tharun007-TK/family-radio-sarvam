@@ -81,11 +81,12 @@ function Player({ show }: { show: SampleShow }) {
           const on = i === current;
           return (
             <li key={i}>
+              {/* On a phone: name and length on top, the words underneath. From 768 px: three columns. */}
               <button type="button" aria-current={on ? "true" : undefined} onClick={() => playFrom(p.start)}
-                className={`grid w-full grid-cols-[minmax(76px,1fr)_minmax(0,4fr)_auto] items-baseline gap-5 py-6 text-left font-mixed ${sitePad} ${p.kind === "note" ? voiceColor(show, p.name) : "bg-ink text-white"}`}>
-                <span className="text-[18px] font-semibold">{p.kind === "note" ? p.name : "Host"}</span>
-                <span className={`font-semibold leading-[1.25] tracking-[-0.015em] ${on ? "text-[clamp(24px,3vw,34px)]" : "text-[22px]"}`}>{p.text}</span>
-                <span className="text-[17px] font-semibold">{Math.round(p.end - p.start)}s</span>
+                className={`grid w-full grid-cols-[1fr_auto] items-baseline gap-x-5 gap-y-2 py-5 text-left md:grid-cols-[minmax(76px,1fr)_minmax(0,4fr)_auto] md:gap-5 md:py-6 font-mixed ${sitePad} ${p.kind === "note" ? voiceColor(show, p.name) : "bg-ink text-white"}`}>
+                <span className="col-start-1 row-start-1 text-[18px] font-semibold md:col-auto md:row-auto">{p.kind === "note" ? p.name : "Host"}</span>
+                <span className={`col-span-2 row-start-2 font-semibold leading-[1.25] tracking-[-0.015em] md:col-span-1 md:row-auto ${on ? "text-[clamp(24px,3vw,34px)]" : "text-[22px]"}`}>{p.text}</span>
+                <span className="col-start-2 row-start-1 text-[17px] font-semibold md:col-auto md:row-auto">{Math.round(p.end - p.start)}s</span>
               </button>
             </li>
           );
