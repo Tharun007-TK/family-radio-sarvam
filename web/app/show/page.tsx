@@ -101,7 +101,7 @@ function Show({ me }: { me: Me }) {
   if (view.kind === "starting" || view.kind === "making" || view.kind === "made") {
     const step = view.kind === "starting" ? 0 : STEP_OF[view.episode.status] ?? 0;
     return phone(
-      <Making step={step} slow={slow} episode={view.kind === "made" ? view.episode : null}
+      <Making step={step} slow={slow} episode={view.kind === "made" ? view.episode : null} takeFocus={dialUsed}
         onPlay={() => view.kind === "made" && setView({ kind: "ready", episode: view.episode, autoPlay: true })} />
     );
   }
@@ -175,15 +175,23 @@ function showSummary(episode: Episode): string {
   return `${voices} ${voices === 1 ? "voice" : "voices"}, ${seconds} seconds, ${inLanguage}.`;
 }
 
-function Making({ step, slow, episode, onPlay }: {
-  step: number; slow: boolean; episode: Episode | null; onPlay: () => void;
+function Making({ step, slow, episode, takeFocus, onPlay }: {
+  step: number; slow: boolean; episode: Episode | null; takeFocus: boolean; onPlay: () => void;
 }) {
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    // After a language change on the dial, the dial disappears while the other show loads. Focus moves
+    // here instead of falling to the top of the page, and screen readers read out the step.
+    if (takeFocus) title.current?.focus();
+    // Only when this screen first appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const ready = episode !== null;
   return (
     <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-ink text-white" aria-busy={!ready}>
       <Coil color={COLORS.turmeric} spin={!ready} at={{ left: -45, top: 60, size: 480 }} />
       <div className="relative mt-auto flex flex-col gap-5 px-6 pb-7">
-        <h1 className="font-semibold tracking-[-0.04em]" style={{ fontSize: dp(52), lineHeight: 0.94, minHeight: dp(98) }}>
+        <h1 ref={title} tabIndex={-1} className="font-semibold tracking-[-0.04em] outline-none" style={{ fontSize: dp(52), lineHeight: 0.94, minHeight: dp(98) }}>
           {MAKING_STEPS[ready ? 3 : step]}
         </h1>
         <p className="text-[18px] leading-[1.4]" aria-live="polite">
@@ -206,6 +214,15 @@ function Making({ step, slow, episode, onPlay }: {
       </div>
     </main>
   );
+}
+
+/**
+ * Headline size for the show screen. Titles come from the model and can be long, so a long one gets
+ * smaller type instead of running into the dial: full size up to `fits` characters, then smaller in step
+ * with the length, never below `min`.
+ */
+function headlineSize(text: string, full: number, fits: number, min: number): number {
+  return Math.max(min, Math.min(full, Math.round((full * fits) / Math.max(text.length, 1))));
 }
 
 /** Which part of the show is playing at this moment. Gaps between parts count as the part before. */
@@ -285,7 +302,7 @@ function Ready({ me, episode, autoPlay, language, focusDial, onLanguage, onCall 
         <main className="relative flex flex-1 flex-col overflow-hidden bg-turmeric text-ink" style={{ minHeight: `max(100dvh, ${dp(700)})` }}>
           <div className="relative flex flex-col gap-[14px] px-6 pt-7">
             <nav className="flex min-h-[44px] items-center justify-between">{nav}</nav>
-            <h1 className="font-semibold tracking-[-0.04em] [overflow-wrap:anywhere]" style={{ fontSize: dp(52), lineHeight: 0.95 }}>
+            <h1 className="font-semibold tracking-[-0.04em] [overflow-wrap:anywhere]" style={{ fontSize: dp(headlineSize(line, 52, 24, 34)), lineHeight: 0.95 }}>
               {line}
             </h1>
             <p className="text-[18px] leading-[1.35]" aria-live="polite">{who}</p>
@@ -297,7 +314,7 @@ function Ready({ me, episode, autoPlay, language, focusDial, onLanguage, onCall 
       <main className="laptop-frame relative hidden h-dvh overflow-hidden bg-turmeric text-ink lg:block">
         <nav className="absolute flex" style={{ left: lp(40), top: lp(28), gap: lp(32) }}>{nav}</nav>
         <div className="absolute flex flex-col" style={{ left: lp(40), bottom: lp(44), width: lp(590), gap: lp(24) }}>
-          <h1 className="font-semibold tracking-[-0.04em] [overflow-wrap:anywhere]" style={{ fontSize: lp(100), lineHeight: 0.88 }}>
+          <h1 className="font-semibold tracking-[-0.04em] [overflow-wrap:anywhere]" style={{ fontSize: lp(headlineSize(line, 100, 36, 60)), lineHeight: 0.88 }}>
             {line}
           </h1>
           <p className="text-[22px] leading-[1.35]" aria-live="polite">{who}</p>
