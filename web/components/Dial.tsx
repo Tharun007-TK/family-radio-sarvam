@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { COLORS, dp, lp } from "@/lib/design";
 import { Coil } from "./Coil";
 
@@ -33,7 +33,7 @@ export type Station = { code: string; name: string };
  * Works by tapping a station and by keyboard (arrow keys), like a group of radio buttons.
  */
 export function Dial({
-  stations, value, onChange, label, at, variant = "phone", children,
+  stations, value, onChange, label, at, variant = "phone", autoFocus = false, children,
 }: {
   stations: readonly Station[];
   value: string;
@@ -41,11 +41,19 @@ export function Dial({
   label: string;
   at: CSSProperties;
   variant?: keyof typeof SIZES;
+  autoFocus?: boolean; // put keyboard focus on the chosen station when the dial appears
   children?: ReactNode;
 }) {
   const size = SIZES[variant];
   const u = size.unit;
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  useEffect(() => {
+    // A hidden dial (the phone one on a laptop, or the other way round) can't take focus, so only the
+    // one on screen does.
+    if (autoFocus) buttons.current[Math.max(0, stations.findIndex((s) => s.code === value))]?.focus();
+    // Only when the dial first appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const current = Math.max(0, stations.findIndex((s) => s.code === value));
   const turn = `rotate(${-current * STATION_GAP}deg)`;
 

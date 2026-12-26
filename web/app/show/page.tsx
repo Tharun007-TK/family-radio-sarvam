@@ -35,6 +35,9 @@ const STEP_OF: Record<string, number> = { queued: 0, writing: 1, recording: 2, r
 
 function Show({ me }: { me: Me }) {
   const [language, setLanguage] = useState<ShowLanguage>(() => getListenIn(me.member.language));
+  // Changing the language loads another show, which replaces the dial for a moment. When the show
+  // comes back, keyboard focus goes back to the dial instead of jumping to the top of the page.
+  const [dialUsed, setDialUsed] = useState(false);
   const [view, setView] = useState<View>({ kind: "starting" });
   const [slow, setSlow] = useState(false);
   const run = useRef(0); // ignore answers from an older request after the language changes
@@ -151,7 +154,8 @@ function Show({ me }: { me: Me }) {
   }
 
   return (
-    <Ready me={me} episode={view.episode} autoPlay={view.autoPlay} language={language} onLanguage={setLanguage}
+    <Ready me={me} episode={view.episode} autoPlay={view.autoPlay} language={language} focusDial={dialUsed}
+      onLanguage={(l) => { setDialUsed(true); setLanguage(l); }}
       onCall={() => setView({ kind: "call", episode: view.episode })} />
   );
 }
@@ -212,9 +216,9 @@ function partAt(timeline: TimelinePart[] | undefined, seconds: number): Timeline
   return found;
 }
 
-function Ready({ me, episode, autoPlay, language, onLanguage, onCall }: {
+function Ready({ me, episode, autoPlay, language, focusDial, onLanguage, onCall }: {
   me: Me; episode: Episode; autoPlay: boolean; language: ShowLanguage;
-  onLanguage: (l: ShowLanguage) => void; onCall: () => void;
+  focusDial: boolean; onLanguage: (l: ShowLanguage) => void; onCall: () => void;
 }) {
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -265,7 +269,7 @@ function Ready({ me, episode, autoPlay, language, onLanguage, onCall }: {
   );
   const dial = (variant: "phone" | "laptop", at: CSSProperties) => (
     <Dial stations={LANGUAGES} value={language} onChange={(code) => onLanguage(code as ShowLanguage)}
-      label="Show language" variant={variant} at={at}>
+      label="Show language" variant={variant} at={at} autoFocus={focusDial}>
       <button type="button" onClick={toggle} aria-label={playing ? "Pause the show" : "Play the show"}
         className="flex size-full items-center justify-center rounded-full bg-white text-ink">
         {playing ? <PauseIcon className="size-[35%]" /> : <PlayIcon className="size-[35%]" />}
