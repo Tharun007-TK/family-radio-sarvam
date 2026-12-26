@@ -5,6 +5,7 @@ import { ApiError, OfflineError, api, type Note } from "@/lib/api";
 import { COLORS, dp } from "@/lib/design";
 import { Coil } from "./Coil";
 import { StateScreen } from "./StateScreen";
+import { WideCoil, wideTitle } from "./Wide";
 import { Button, TextLink } from "./ui";
 
 // Sarvam's instant speech to text takes up to 30 seconds, so we stop at 29.
@@ -186,22 +187,26 @@ export function Recorder({ onClose, onSent }: { onClose: () => void; onSent: (no
   const recordingNow = stage.kind === "recording";
   const listening = stage.kind === "ready" || stage.kind === "asking" || recordingNow;
   const left = MAX_SECONDS - (recordingNow ? stage.seconds : 0);
+  const heading = wideTitle(46, 0.98);
 
   return (
-    <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-kumkum text-white">
-      <div className="relative flex flex-col gap-[14px] px-6 pt-7">
-        <div className="min-h-[44px]">{stage.kind !== "sending" && <TextLink onClick={cancel}>Cancel</TextLink>}</div>
-        <h1 className="font-semibold tracking-[-0.035em]" style={{ fontSize: dp(46), lineHeight: 0.98 }}>
+    // Phone: the question at the top, the countdown and stop button at the bottom.
+    // From 768 px: Cancel top-left, the question bottom-left under the coil, the controls bottom-right.
+    <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-kumkum text-white md:grid md:grid-cols-2 md:grid-rows-[auto_1fr] md:gap-x-[8%] md:px-[5%] md:pb-14">
+      {/* The coil turns while the phone is listening, and stops when the note is done. */}
+      <Coil color={COLORS.ink} spin={recordingNow} className="md:hidden"
+        at={listening ? { left: -45, top: 232, size: 480 } : { left: -20, top: 150, size: 400 }} />
+      <WideCoil color={COLORS.ink} spin={recordingNow} />
+
+      <div className="relative flex flex-col gap-[14px] px-6 pt-7 md:contents">
+        <div className="relative min-h-[44px] md:col-span-2 md:pt-7">{stage.kind !== "sending" && <TextLink onClick={cancel}>Cancel</TextLink>}</div>
+        <h1 className={`${heading.className} md:relative md:self-end`} style={heading.style}>
           What made you smile today?
         </h1>
       </div>
 
-      {/* The coil turns while the phone is listening, and stops when the note is done. */}
-      <Coil color={COLORS.ink} spin={recordingNow}
-        at={listening ? { left: -45, top: 232, size: 480 } : { left: -20, top: 150, size: 400 }} />
-
       {listening ? (
-        <div className="relative mt-auto flex items-end justify-between px-6 pb-8">
+        <div className="relative mt-auto flex items-end justify-between px-6 pb-8 md:mt-0 md:self-end md:px-0 md:pb-0">
           <div>
             <p className="font-semibold tabular-nums tracking-[-0.06em]" style={{ fontSize: dp(104), lineHeight: 0.82 }}
               aria-hidden="true">
@@ -222,7 +227,7 @@ export function Recorder({ onClose, onSent }: { onClose: () => void; onSent: (no
           </button>
         </div>
       ) : (
-        <div className="relative mt-auto flex flex-col gap-4 px-6 pb-8">
+        <div className="relative mt-auto flex flex-col gap-4 px-6 pb-8 md:mt-0 md:max-w-[480px] md:self-end md:px-0 md:pb-0">
           <div className="flex items-center justify-between gap-4">
             <p className="text-[28px] font-semibold leading-[1.1] tracking-[-0.03em]">Got it. Sounds good?</p>
             {previewUrl && <Preview url={previewUrl} />}

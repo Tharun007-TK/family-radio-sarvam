@@ -11,16 +11,16 @@ import { Button, ButtonLink, Waking } from "./ui";
 export function MeGate({ children }: { children: (me: Me, reload: () => Promise<void>) => ReactNode }) {
   const { state, slow, reload } = useMe();
   if (state.kind === "ready") return <>{children(state.me, reload)}</>;
-  // Loading, signed out, no signal and errors are phone screens on every device.
-  return <Phone><GateState state={state} slow={slow} reload={reload} /></Phone>;
+  // Loading, signed out, no signal and errors: phone screens, with their own wide layout from 768 px.
+  return <Phone wide><GateState state={state} slow={slow} reload={reload} /></Phone>;
 }
 
 function GateState({ state, slow, reload }: Pick<ReturnType<typeof useMe>, "state" | "slow" | "reload">) {
 
   if (state.kind === "loading") {
     return (
-      <main className="flex flex-1 flex-col justify-end gap-4 p-6 pb-10" aria-busy="true">
-        <h1 className="text-5xl">Tuning in…</h1>
+      <main className="flex flex-1 flex-col justify-end gap-4 p-6 pb-10 md:px-[5%] md:pb-14" aria-busy="true">
+        <h1 className="text-5xl md:text-[clamp(52px,6.4vw,92px)] md:leading-[0.88] md:tracking-[-0.04em]">Tuning in…</h1>
         <Waking show={slow} />
       </main>
     );

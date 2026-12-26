@@ -38,7 +38,7 @@ export default function CreateFamily() {
     }
   }
 
-  if (family) return <Phone><InviteBlock family={family} firstTime /></Phone>;
+  if (family) return <Phone wide><InviteBlock family={family} firstTime /></Phone>;
 
   // One form, two drawings: the phone screen (red header on top), and from 768 px the website screen
   // (red half on the left, form on the right).

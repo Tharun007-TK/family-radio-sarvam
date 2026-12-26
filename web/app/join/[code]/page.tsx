@@ -2,7 +2,9 @@
 
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 import { Coil } from "@/components/Coil";
+import { WideCoil, wideTitle } from "@/components/Wide";
 import { Phone } from "@/components/Phone";
 import { COLORS, dp } from "@/lib/design";
 import { Button, ErrorText, Field, TextLink, Waking, inputClass } from "@/components/ui";
@@ -44,19 +46,23 @@ function JoinForm() {
     }
   }
 
+  const heading = wideTitle(46, 0.95);
   return (
-    <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-peacock text-white">
-      <Coil color={COLORS.turmeric} turns={3} at={{ right: -120, top: -86, size: 460 }} />
-      <header className="relative flex flex-1 flex-col px-6 pt-5" style={{ paddingBottom: dp(32) }}>
+    // Phone: the welcome on peacock, the form on a white panel below.
+    // From 768 px: the two side by side, as on the website's Create screen.
+    <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-peacock text-white md:flex-row">
+      <Coil color={COLORS.turmeric} turns={3} at={{ right: -120, top: -86, size: 460 }} className="md:hidden" />
+      <WideCoil color={COLORS.turmeric} turns={3} />
+      <header className="relative flex flex-1 flex-col px-6 pb-[var(--pb)] pt-5 md:justify-between md:px-[5%] md:pb-14 md:pt-7"
+        style={{ "--pb": dp(32) } as CSSProperties}>
         <div>
           <TextLink href="/">Back</TextLink>
         </div>
-        <h1 className="font-semibold tracking-[-0.04em] [overflow-wrap:anywhere]"
-          style={{ fontSize: dp(46), lineHeight: 0.95, marginTop: dp(198) }}>
+        <h1 className={`mt-[var(--mt)] md:mt-0 ${heading.className}`} style={{ ...heading.style, "--mt": dp(198) } as CSSProperties}>
           {familyName ?? "Your family"} wants to hear from you.
         </h1>
       </header>
-      <form action={submit} className="on-light relative flex flex-col gap-[18px] bg-white px-6 pb-7 pt-[26px] text-ink">
+      <form action={submit} className="on-light relative flex flex-col gap-[18px] bg-white px-6 pb-7 pt-[26px] text-ink md:flex-1 md:justify-center md:px-[5%] md:py-14 md:[&>*]:max-w-[520px]">
         {alreadyIn && (
           <p className="border-l-4 border-peacock px-4 py-2 text-[17px]">
             This phone is already in a family. Joining here moves it to this family.{" "}
@@ -87,7 +93,7 @@ function JoinForm() {
 export default function JoinPage() {
   // useSearchParams needs a Suspense boundary.
   return (
-    <Phone>
+    <Phone wide>
       <Suspense>
         <JoinForm />
       </Suspense>

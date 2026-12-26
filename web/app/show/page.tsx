@@ -6,6 +6,7 @@ import { Coil } from "@/components/Coil";
 import { Dial } from "@/components/Dial";
 import { MeGate } from "@/components/MeGate";
 import { Phone } from "@/components/Phone";
+import { WideCoil, wideTitle } from "@/components/Wide";
 import { PauseIcon, PlayIcon } from "@/components/Recorder";
 import { StateScreen } from "@/components/StateScreen";
 import { Button, ButtonLink, TextLink, Waking } from "@/components/ui";
@@ -160,9 +161,9 @@ function Show({ me }: { me: Me }) {
   );
 }
 
-/** Every screen of the show except the playing one is a phone screen, on every device. */
+/** Every screen of the show except the playing one: a phone screen, with its own wide layout from 768 px. */
 function phone(node: ReactNode) {
-  return <Phone>{node}</Phone>;
+  return <Phone wide>{node}</Phone>;
 }
 
 /** "2 voices, 41 seconds, in Tamil." from the show's timeline. */
@@ -187,29 +188,35 @@ function Making({ step, slow, episode, takeFocus, onPlay }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const ready = episode !== null;
+  const heading = wideTitle(52, 0.94);
+  // Phone: everything at the bottom. From 768 px: the step bottom-left under the coil, the rest bottom-right.
   return (
     <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-ink text-white" aria-busy={!ready}>
-      <Coil color={COLORS.turmeric} spin={!ready} at={{ left: -45, top: 60, size: 480 }} />
-      <div className="relative mt-auto flex flex-col gap-5 px-6 pb-7">
-        <h1 ref={title} tabIndex={-1} className="font-semibold tracking-[-0.04em] outline-none" style={{ fontSize: dp(52), lineHeight: 0.94, minHeight: dp(98) }}>
+      <Coil color={COLORS.turmeric} spin={!ready} at={{ left: -45, top: 60, size: 480 }} className="md:hidden" />
+      <WideCoil color={COLORS.turmeric} spin={!ready} />
+      <div className="relative mt-auto flex flex-col gap-5 px-6 pb-7 md:grid md:grid-cols-2 md:items-end md:gap-x-[8%] md:px-[5%] md:pb-14 md:pt-[50dvh]">
+        <h1 ref={title} tabIndex={-1} className={`${heading.className} min-h-[var(--mh)] outline-none md:min-h-0`}
+          style={{ ...heading.style, "--mh": dp(98) } as CSSProperties}>
           {MAKING_STEPS[ready ? 3 : step]}
         </h1>
-        <p className="text-[18px] leading-[1.4]" aria-live="polite">
-          {ready ? showSummary(episode) : "You can leave this screen. We will keep working."}
-        </p>
-        {/* Three bars light up as the show is written, voiced and finished. */}
-        <div className="grid grid-cols-3 gap-[6px]" aria-hidden="true">
-          {[1, 2, 3].map((n) => (
-            <span key={n} className="h-[10px]" style={{ background: (ready ? 3 : step) >= n ? COLORS.turmeric : "#5a534b" }} />
-          ))}
-        </div>
-        <Waking show={slow} dark />
-        <div className="flex min-h-[64px] items-center">
-          {ready ? (
-            <Button tone="turmeric" onClick={onPlay} icon={<PlayIcon className="size-6" />}>Play the show</Button>
-          ) : (
-            <TextLink href="/today">Back to today</TextLink>
-          )}
+        <div className="flex flex-col gap-5 md:max-w-[480px]">
+          <p className="text-[18px] leading-[1.4] md:text-[22px]" aria-live="polite">
+            {ready ? showSummary(episode) : "You can leave this screen. We will keep working."}
+          </p>
+          {/* Three bars light up as the show is written, voiced and finished. */}
+          <div className="grid grid-cols-3 gap-[6px]" aria-hidden="true">
+            {[1, 2, 3].map((n) => (
+              <span key={n} className="h-[10px]" style={{ background: (ready ? 3 : step) >= n ? COLORS.turmeric : "#5a534b" }} />
+            ))}
+          </div>
+          <Waking show={slow} dark />
+          <div className="flex min-h-[64px] items-center">
+            {ready ? (
+              <Button tone="turmeric" onClick={onPlay} icon={<PlayIcon className="size-6" />}>Play the show</Button>
+            ) : (
+              <TextLink href="/today">Back to today</TextLink>
+            )}
+          </div>
         </div>
       </div>
     </main>
@@ -352,13 +359,18 @@ function CallScreen({ me, episode }: { me: Me; episode: Episode }) {
   const size = Math.max(52, Math.min(96, Math.round(96 * 7 / Math.max(7, caller.name.length + 1))));
 
   return (
-    <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-peacock text-white">
-      <Coil color={COLORS.turmeric} at={{ left: 60, top: 170, size: 520 }} />
-      <h1 className="relative px-6 font-semibold tracking-[-0.05em] [overflow-wrap:anywhere]"
-        style={{ fontSize: dp(size), lineHeight: 0.84, paddingTop: dp(40) }}>
-        Call<br />{caller.name}.
-      </h1>
-      <section className="on-light relative mt-auto flex flex-col gap-[18px] bg-white px-6 pb-5 pt-6 text-ink">
+    // Phone: the name on peacock, the reason and the call button on a white panel below.
+    // From 768 px: the same two parts side by side, as on the website's Create screen.
+    <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-peacock text-white md:flex-row">
+      <Coil color={COLORS.turmeric} at={{ left: 60, top: 170, size: 520 }} className="md:hidden" />
+      <WideCoil color={COLORS.turmeric} />
+      <div className="relative md:flex md:flex-1 md:flex-col md:justify-end md:px-[5%] md:pb-14">
+        <h1 className="px-6 pt-[var(--pt)] text-[length:var(--fs)] font-semibold leading-[0.84] tracking-[-0.05em] [overflow-wrap:anywhere] md:px-0 md:pt-0 md:text-[clamp(64px,8.4vw,128px)]"
+          style={{ "--fs": dp(size), "--pt": dp(40) } as CSSProperties}>
+          Call<br />{caller.name}.
+        </h1>
+      </div>
+      <section className="on-light relative mt-auto flex flex-col gap-[18px] bg-white px-6 pb-5 pt-6 text-ink md:mt-0 md:flex-1 md:justify-center md:px-[5%] md:py-14 md:[&>*]:max-w-[480px]">
         {reason && (
           <div>
             <p className="text-[28px] font-semibold leading-[1.1] tracking-[-0.025em]">&ldquo;{reason}&rdquo;</p>
@@ -376,7 +388,7 @@ function CallScreen({ me, episode }: { me: Me; episode: Episode }) {
         ) : (
           <p className="text-[19px] leading-[1.4]">{caller.name} hasn&apos;t added a phone number to Family Radio yet.</p>
         )}
-        <Link href="/today" className="inline-flex min-h-[44px] items-center self-center text-[17px] font-semibold underline underline-offset-4">
+        <Link href="/today" className="inline-flex min-h-[44px] items-center self-center text-[17px] font-semibold underline underline-offset-4 md:self-start">
           Not now
         </Link>
       </section>
