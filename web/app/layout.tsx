@@ -17,9 +17,12 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${familjen.variable} ${notoTamil.variable} antialiased`}>
+    // suppressHydrationWarning: browser extensions (for example Liner) add their own attributes to
+    // <html> and <body> before React starts. This ignores attribute differences on these two tags only;
+    // mismatches anywhere inside the page are still reported.
+    <html lang="en" className={`${familjen.variable} ${notoTamil.variable} antialiased`} suppressHydrationWarning>
       {/* Each page chooses its frame: the phone column (components/Phone.tsx), or a website or laptop screen. */}
-      <body className="min-h-dvh">{children}</body>
+      <body className="min-h-dvh" suppressHydrationWarning>{children}</body>
     </html>
   );
 }
