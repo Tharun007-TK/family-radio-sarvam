@@ -302,10 +302,10 @@ function Ready({ me, episode, autoPlay, language, focusDial, onLanguage, onCall 
   );
 
   // Two drawings of the same screen, one shown at a time by screen width: the phone screen, and from
-  // 1024 px the laptop screen. They share one audio player.
+  // 768 px the laptop screen. They share one audio player.
   return (
     <>
-      <Phone className="lg:hidden">
+      <Phone className="md:hidden">
         <main className="relative flex flex-1 flex-col overflow-hidden bg-turmeric text-ink" style={{ minHeight: `max(100dvh, ${dp(700)})` }}>
           <div className="relative flex flex-col gap-[14px] px-6 pt-7">
             <nav className="flex min-h-[44px] items-center justify-between">{nav}</nav>
@@ -318,7 +318,7 @@ function Ready({ me, episode, autoPlay, language, focusDial, onLanguage, onCall 
         </main>
       </Phone>
 
-      <main className="laptop-frame relative hidden h-dvh overflow-hidden bg-turmeric text-ink lg:block">
+      <main className="laptop-frame relative hidden h-dvh overflow-hidden bg-turmeric text-ink md:block">
         <nav className="absolute flex" style={{ left: lp(40), top: lp(28), gap: lp(32) }}>{nav}</nav>
         <div className="absolute flex flex-col" style={{ left: lp(40), bottom: lp(44), width: lp(590), gap: lp(24) }}>
           <h1 className="font-semibold tracking-[-0.04em] [overflow-wrap:anywhere]" style={{ fontSize: lp(headlineSize(line, 100, 36, 60)), lineHeight: 0.88 }}>
@@ -326,7 +326,8 @@ function Ready({ me, episode, autoPlay, language, focusDial, onLanguage, onCall 
           </h1>
           <p className="text-[22px] leading-[1.35]" aria-live="polite">{who}</p>
         </div>
-        {dial("laptop", { right: lp(168), top: lp(400) })}
+        {/* The dial's centre is 400 px down the 800 px drawing: the middle, so it stays centred on tall screens too. */}
+        {dial("laptop", { right: lp(168), top: "50%" })}
       </main>
 
       <audio ref={audio} src={src} preload="metadata"

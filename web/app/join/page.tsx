@@ -34,9 +34,9 @@ export default function EnterCode() {
           </div>
         </header>
         <form action={submit} className="flex flex-1 flex-col gap-5 px-6 py-6 md:justify-center md:px-[5%] md:py-14 md:[&>*]:max-w-[520px]">
-          <Field label="Invite code">
+          <Field label="Invite code" hint="10 letters and numbers, from the invite your family sent.">
             <input name="code" required autoCapitalize="characters" autoComplete="off" spellCheck={false}
-              placeholder="K7QM-2XRD-9T" className={`${inputClass} uppercase tracking-wider`} />
+              className={`${inputClass} uppercase tracking-wider`} />
           </Field>
           <ErrorText message={error} />
           <div className="mt-auto pt-4 md:mt-0">
