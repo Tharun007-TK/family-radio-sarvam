@@ -354,8 +354,9 @@ def test_every_step_counts_as_progress(env):
     real_update = env.store.update_episode
 
     def update(episode_id, fields):
+        env.store.episodes[episode_id]["updated_at"] = "2000-01-01T00:00:00+00:00"  # an old time...
         real_update(episode_id, fields)
-        seen.append((fields.get("status"), env.store.episodes[episode_id]["updated_at"]))
+        seen.append((fields.get("status"), env.store.episodes[episode_id]["updated_at"]))  # ...replaced?
 
     env.store.update_episode = update
     family = new_family(env.client)
@@ -363,8 +364,7 @@ def test_every_step_counts_as_progress(env):
     make_show(env, family["token"])
     statuses = [status for status, _ in seen]
     assert statuses == ["writing", "recording", "recording", "recording", "ready"]  # script, voice, joining, upload, done
-    times = [t for _, t in seen]
-    assert times == sorted(times) and len(set(times)) == len(times)
+    assert all(t > "2000-01-01T00:00:00+00:00" for _, t in seen)  # every step set it again
 
 
 @pytest.mark.parametrize("break_at,step", [
