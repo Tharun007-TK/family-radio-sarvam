@@ -4,7 +4,7 @@ import pytest
 
 from app import config
 from app.fake_sarvam import FakeSarvam
-from app.script import NoteForScript, ScriptError, build_messages, build_schema, parse_script, write_script
+from app.script import FALLBACK_TITLE, NoteForScript, ScriptError, build_messages, build_schema, parse_script, write_script
 
 NOTES = [
     NoteForScript("Paati", "இன்னைக்கு மாவடு ஊறுகாய் போட்டேன். முட்டி கொஞ்சம் வலிக்குது."),
@@ -57,7 +57,8 @@ def test_tamil_prompt_asks_for_spoken_tamil_and_whole_family_address():
     assert "பேச்சுத் தமிழ்" in system and "இன்னைக்கு not இன்று" in system
     assert "Someone give <name> a call tonight" in system
     assert "in the first person" in system
-    assert "always write those two in English" in system
+    assert "Write the title and every spoken host line (opening, intros, closing) in Tamil" in system
+    assert "always write call_reason in English" in system
     assert "faithful translation" in system
 
 
@@ -139,11 +140,32 @@ def test_prompt_uses_no_example_family_names():
         assert example_name not in system
 
 
-@pytest.mark.parametrize("field", ["title", "call_reason"])
-def test_title_and_call_reason_must_be_english(field):
-    # In the real test the English show's call_reason came back as the Tamil transcript.
-    with pytest.raises(ScriptError, match=f"{field} must be in English"):
-        parse_script(good(**{field: "இன்னைக்கு நான் ஊருக்கு கிளம்புறேன்."}), NAMES)
+def test_a_tamil_title_is_kept():
+    # On 27 December two live Tamil shows failed because the title came back in Tamil.
+    title = "இன்னைக்கு பாட்டி மாவடு ஊறுகாய் போட்டாங்க"
+    assert parse_script(good(title=title), NAMES).title == title
+
+
+@pytest.mark.parametrize("title", [None, "", "   ", 7, "<name> made pickle.", "{\"title\": 1}", "x" * 121])
+def test_a_missing_long_or_odd_title_gets_the_fallback_and_never_fails(title):
+    assert parse_script(good(title=title), NAMES).title == FALLBACK_TITLE
+
+
+def test_a_title_on_two_lines_becomes_one_line():
+    assert parse_script(good(title="Paati made\n  pickle."), NAMES).title == "Paati made pickle."
+
+
+@pytest.mark.parametrize("reason", [None, "", "இன்னைக்கு நான் ஊருக்கு கிளம்புறேன்.", "<name> said hi", "x" * 301])
+def test_a_bad_call_reason_is_hidden_and_the_show_kept(reason):
+    # In an earlier test the English show's call_reason came back as the Tamil transcript.
+    script = parse_script(good(call_reason=reason), NAMES)
+    assert script.call_reason == "" and script.call_note_number == 1
+
+
+@pytest.mark.parametrize("field", ["opening", "intro_2", "closing"])
+def test_a_missing_spoken_line_still_fails(field):
+    with pytest.raises(ScriptError, match=f"Missing or empty field: {field}"):
+        parse_script(good(**{field: None}), NAMES)
 
 
 def test_tamil_prompt_has_its_own_call_example():
@@ -153,7 +175,6 @@ def test_tamil_prompt_has_its_own_call_example():
 
 
 @pytest.mark.parametrize("field,value", [
-    ("title", "<name> made mango pickle today."),
     ("opening", "Hello < Name > family."),
     ("closing", "Someone give <name> a call tonight, Paati."),
 ])
@@ -183,3 +204,16 @@ def test_schema_forbids_empty_text_fields():
     schema = build_schema(2)
     for field in ("title", "opening", "intro_1", "intro_2", "closing", "call_reason"):
         assert schema["properties"][field]["minLength"] == 1
+
+
+# --- the real client's request settings (no client is created, nothing is sent) ---
+
+@pytest.mark.parametrize("schema", [None, {"type": "object"}])
+def test_the_script_request_turns_thinking_off(schema):
+    """On 27 December the try without a schema thought until max_tokens and came back empty,
+    because Python None is sent as null. Sarvam's docs say "none" turns thinking off on sarvam-105b."""
+    from app.sarvam import chat_request
+
+    request = chat_request([{"role": "user", "content": "hi"}], schema, max_tokens=10)
+    assert request["reasoning_effort"] == "none"
+    assert request["max_tokens"] == 10

@@ -24,6 +24,26 @@ class Transcript:
     language: str | None
 
 
+def chat_request(messages: list[dict], schema: dict | None, max_tokens: int) -> dict:
+    """The settings for one script request to sarvam-105b."""
+    response_format = None
+    if schema is not None:
+        response_format = {
+            "type": "json_schema",
+            "json_schema": {"name": "family_radio_script", "strict": True, "schema": schema},
+        }
+    return {
+        "model": config.SCRIPT_MODEL,
+        "messages": messages,
+        # The string "none" turns thinking off on sarvam-105b (docs.sarvam.ai, Models > Reasoning).
+        # Python None is sent as null, which the v2 endpoint treated as "use the default" (low):
+        # without a schema the model then thought until max_tokens and returned an empty reply.
+        "reasoning_effort": "none",
+        "max_tokens": max_tokens,
+        "response_format": response_format,
+    }
+
+
 class SarvamClient:
     def __init__(self, api_key: str | None = None, on_cost: Callable[[str, float], None] | None = None):
         self._client = SarvamAI(api_subscription_key=api_key or config.sarvam_api_key())
@@ -49,19 +69,7 @@ class SarvamClient:
         return Transcript(text=response.transcript or "", language=response.language_code)
 
     def chat(self, messages: list[dict], schema: dict | None, max_tokens: int) -> str:
-        response_format = None
-        if schema is not None:
-            response_format = {
-                "type": "json_schema",
-                "json_schema": {"name": "family_radio_script", "strict": True, "schema": schema},
-            }
-        response = self._client.chat.completions_v2(
-            model=config.SCRIPT_MODEL,
-            messages=messages,
-            reasoning_effort=None,  # None turns thinking off on sarvam-105b
-            max_tokens=max_tokens,
-            response_format=response_format,
-        )
+        response = self._client.chat.completions_v2(**chat_request(messages, schema, max_tokens))
         usage = response.usage
         if usage:
             rupees = (

@@ -232,6 +232,22 @@ function headlineSize(text: string, full: number, fits: number, min: number): nu
   return Math.max(min, Math.min(full, Math.round((full * fits) / Math.max(text.length, 1))));
 }
 
+// Letters of Indian scripts (Devanagari to Malayalam). A show's title is in the show's own language.
+const INDIC = /[\u0900-\u0D7F]/;
+
+/**
+ * Size and type for the show's headline. A title in an Indian script uses Noto Sans for those letters,
+ * which are wider and taller than Latin ones: so it gets a smaller size per letter, normal spacing and
+ * more line height, and a lower minimum so even a long title fits above the dial at 360 px.
+ */
+function headline(text: string, full: number, fits: number, min: number, lineHeight: number) {
+  if (!INDIC.test(text)) {
+    return { className: "tracking-[-0.04em]", size: headlineSize(text, full, fits, min), lineHeight };
+  }
+  const size = Math.max(Math.round(min * 0.72), Math.min(full * 0.8, Math.round((full * 0.8 * fits) / (text.length * 1.3))));
+  return { className: "font-mixed tracking-normal", size, lineHeight: 1.25 };
+}
+
 /** Which part of the show is playing at this moment. Gaps between parts count as the part before. */
 function partAt(timeline: TimelinePart[] | undefined, seconds: number): TimelinePart | null {
   if (!timeline) return null;
@@ -258,6 +274,8 @@ function Ready({ me, episode, autoPlay, language, focusDial, onLanguage, onCall 
   const part = playing ? partAt(script?.timeline, now) : null;
   const voice = part?.kind === "note" ? part.name : null;
   const line = voice ? `Now, ${voice}'s own voice.` : script?.title ?? "Today's show";
+  const phoneHead = headline(line, 52, 24, 34, 0.95);
+  const laptopHead = headline(line, 100, 36, 60, 0.88);
   const who = voice ? "Always the real recording, never a copy." : `Your host, in ${languageName(episode.language)}.`;
 
   async function refreshLink() {
@@ -309,7 +327,7 @@ function Ready({ me, episode, autoPlay, language, focusDial, onLanguage, onCall 
         <main className="relative flex flex-1 flex-col overflow-hidden bg-turmeric text-ink" style={{ minHeight: `max(100dvh, ${dp(700)})` }}>
           <div className="relative flex flex-col gap-[14px] px-6 pt-7">
             <nav className="flex min-h-[44px] items-center justify-between">{nav}</nav>
-            <h1 className="font-semibold tracking-[-0.04em] [overflow-wrap:anywhere]" style={{ fontSize: dp(headlineSize(line, 52, 24, 34)), lineHeight: 0.95 }}>
+            <h1 className={`font-semibold [overflow-wrap:anywhere] ${phoneHead.className}`} style={{ fontSize: dp(phoneHead.size), lineHeight: phoneHead.lineHeight }}>
               {line}
             </h1>
             <p className="text-[18px] leading-[1.35]" aria-live="polite">{who}</p>
@@ -321,7 +339,7 @@ function Ready({ me, episode, autoPlay, language, focusDial, onLanguage, onCall 
       <main className="laptop-frame relative hidden h-dvh overflow-hidden bg-turmeric text-ink md:block">
         <nav className="absolute flex" style={{ left: lp(40), top: lp(28), gap: lp(32) }}>{nav}</nav>
         <div className="absolute flex flex-col" style={{ left: lp(40), bottom: lp(44), width: lp(590), gap: lp(24) }}>
-          <h1 className="font-semibold tracking-[-0.04em] [overflow-wrap:anywhere]" style={{ fontSize: lp(headlineSize(line, 100, 36, 60)), lineHeight: 0.88 }}>
+          <h1 className={`font-semibold [overflow-wrap:anywhere] ${laptopHead.className}`} style={{ fontSize: lp(laptopHead.size), lineHeight: laptopHead.lineHeight }}>
             {line}
           </h1>
           <p className="text-[22px] leading-[1.35]" aria-live="polite">{who}</p>
