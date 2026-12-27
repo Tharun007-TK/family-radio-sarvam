@@ -85,6 +85,19 @@ export function setLastShow(id: string) {
   localStorage.setItem(LAST_SHOW_KEY, id);
 }
 
+// "Record your first note" on the ready screen opens the recorder as soon as Today loads.
+// Kept in memory only: it is used once, on the next visit to Today.
+let recordOnArrival = false;
+export function recordOnNextToday() {
+  recordOnArrival = true;
+}
+export function shouldRecordOnArrival(): boolean {
+  return recordOnArrival;
+}
+export function forgetRecordOnArrival() {
+  recordOnArrival = false;
+}
+
 // --- errors ---
 
 /** The API answered with an error. message is already a kind, plain sentence from the API. */
@@ -107,6 +120,19 @@ const SLOW_AFTER_MS = 3000; // after this, tell people the free server may be wa
 const WAKE_LIMIT_MS = 90_000; // keep retrying for up to 90 seconds while it wakes
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+let woken = false;
+/**
+ * The free server sleeps when nobody uses it and takes up to a minute to wake. Home and Create call
+ * this when they open, so the server is usually awake by the time someone taps a button.
+ */
+export function wakeApi() {
+  if (woken || typeof window === "undefined") return;
+  woken = true;
+  fetch(`${API_URL}/health`).catch(() => {
+    woken = false; // try again next time a page asks
+  });
+}
 
 /**
  * One request to the API.
@@ -135,7 +161,10 @@ export async function api<T>(
       if (typeof navigator !== "undefined" && !navigator.onLine) throw new OfflineError();
       let response: Response;
       try {
-        response = await fetch(`${API_URL}${path}`, { ...init, headers, body });
+        // Give up on an answer that never comes: what is left of the 90 seconds, but at least 60 seconds,
+        // so a slow upload on mobile data is not cut off.
+        const left = Math.max(60_000, WAKE_LIMIT_MS - (Date.now() - started));
+        response = await fetch(`${API_URL}${path}`, { ...init, headers, body, signal: init.signal ?? AbortSignal.timeout(left) });
       } catch {
         // No answer. Either the phone lost signal, or the server is still waking up.
         if (typeof navigator !== "undefined" && !navigator.onLine) throw new OfflineError();

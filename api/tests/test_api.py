@@ -66,6 +66,63 @@ def test_create_family_gives_a_token_and_a_long_random_invite_code(env):
     assert len(stored["token_hash"]) == 64
 
 
+SIGNUP = {"family_name": "Pickle House", "name": "Meera", "language": "en-IN"}
+
+
+def test_the_same_signup_sent_five_times_makes_one_family(env):
+    body = {**SIGNUP, "request_id": "5d0c6f3a-1f2b-4c8e-9a7d-2b1e0f9c8a11"}
+    answers = [env.client.post("/families", json=body) for _ in range(5)]
+    assert all(r.status_code == 201 for r in answers)
+    assert len({r.json()["family"]["id"] for r in answers}) == 1
+    assert len({r.json()["token"] for r in answers}) == 1  # the same token, so the phone stays signed in
+    assert len(env.store.families) == 1 and len(env.store.members) == 1
+    assert env.client.get("/me", headers=auth(answers[0].json()["token"])).status_code == 200
+
+
+def test_the_same_signup_sent_at_the_same_time_makes_one_family(env):
+    import threading
+    import time
+
+    slow_create = env.store.create_family
+
+    def create_family(*args):
+        time.sleep(0.3)  # the second request arrives while the first is still writing
+        return slow_create(*args)
+
+    env.store.create_family = create_family
+    body = {**SIGNUP, "request_id": "a9e2c1d4-77f0-4b52-8c3e-6f1d2a0b9e44"}
+    answers = []
+    threads = [threading.Thread(target=lambda: answers.append(env.client.post("/families", json=body))) for _ in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len({r.json()["family"]["id"] for r in answers}) == 1
+    assert len(env.store.families) == 1
+
+
+def test_a_retry_after_a_failed_signup_can_still_make_the_family(env):
+    body = {**SIGNUP, "request_id": "0f4b8e2a-3c6d-4e1f-a5b7-9c8d7e6f5a43"}
+    real_create = env.store.create_family
+
+    def broken(*args):
+        raise RuntimeError("database hiccup")
+
+    env.store.create_family = broken
+    with pytest.raises(RuntimeError):
+        env.client.post("/families", json=body)
+    env.store.create_family = real_create
+    assert env.client.post("/families", json=body).status_code == 201
+    assert len(env.store.families) == 1
+
+
+def test_different_signups_make_different_families(env):
+    a = env.client.post("/families", json={**SIGNUP, "request_id": "1" * 32}).json()
+    b = env.client.post("/families", json={**SIGNUP, "request_id": "2" * 32}).json()
+    c = env.client.post("/families", json=SIGNUP).json()  # older websites send no request ID
+    assert len({a["family"]["id"], b["family"]["id"], c["family"]["id"]}) == 3
+
+
 def test_join_with_invite_code_typed_loosely(env):
     family = new_family(env.client)
     code = family["family"]["invite_code"]

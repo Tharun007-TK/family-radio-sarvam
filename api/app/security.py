@@ -38,6 +38,43 @@ def today_start_utc() -> str:
     return midnight.astimezone(timezone.utc).isoformat()
 
 
+class SignupMemory:
+    """Remembers recent sign-ups by their request ID, so a sign-up that is sent twice makes one family.
+
+    The website sends one random request ID per sign-up form. If the same ID comes again (a second
+    tap, or a retry after the first answer got lost on a slow connection), the server answers with
+    the same family and the same token instead of making a new family.
+
+    Kept in memory for 15 minutes only, which is enough for one server. Only the ID's hash is the key.
+    The answer includes the member's token, so it is never written to disk or to the database.
+    """
+
+    def __init__(self, keep_seconds: float = 15 * 60):
+        self.keep_seconds = keep_seconds
+        self._answers: dict[str, tuple[float, dict]] = {}
+        self._locks: dict[str, threading.Lock] = {}
+        self._guard = threading.Lock()
+
+    def once(self, request_id: str, make):
+        """Runs make() once per request ID and returns its answer; repeats get the same answer.
+        A repeat that arrives while the first is still running waits for it."""
+        key = hash_token(request_id)
+        with self._guard:
+            now = time.monotonic()
+            for old in [k for k, (at, _) in self._answers.items() if now - at > self.keep_seconds]:
+                del self._answers[old]
+                self._locks.pop(old, None)
+            lock = self._locks.setdefault(key, threading.Lock())
+        with lock:
+            saved = self._answers.get(key)
+            if saved:
+                return saved[1]
+            answer = make()  # if this fails, nothing is saved, so a retry can try again
+            with self._guard:
+                self._answers[key] = (time.monotonic(), answer)
+            return answer
+
+
 class RateLimiter:
     """Allows `limit` attempts per `window` seconds per key (an IP address). Kept in memory,
     which is enough for one server; it resets when the server restarts."""

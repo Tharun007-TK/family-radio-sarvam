@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Coil, turnsFor } from "@/components/Coil";
 import { MeGate } from "@/components/MeGate";
 import { Phone } from "@/components/Phone";
@@ -9,7 +9,7 @@ import { WideCoil, wideTitle } from "@/components/Wide";
 import { Recorder } from "@/components/Recorder";
 import { Arrow } from "@/components/ui";
 import { COLORS, dp } from "@/lib/design";
-import { languageName, type Me } from "@/lib/api";
+import { forgetRecordOnArrival, languageName, shouldRecordOnArrival, type Me } from "@/lib/api";
 
 // Each person gets a flat colour band. The longer they spoke, the taller the band and the longer its coil.
 const BANDS = [
@@ -74,7 +74,9 @@ function SpeakerBand({ speaker, index, mine }: { speaker: Speaker; index: number
 }
 
 function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
-  const [recording, setRecording] = useState(false);
+  // Straight to the recorder after "Record your first note" on the ready screen.
+  const [recording, setRecording] = useState(shouldRecordOnArrival);
+  useEffect(() => forgetRecordOnArrival(), []);
   const speakers = speakersOf(me);
   const iSpoke = speakers.some((s) => s.id === me.member.id);
 

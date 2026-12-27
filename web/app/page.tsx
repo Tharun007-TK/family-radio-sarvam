@@ -1,15 +1,19 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { Coil } from "@/components/Coil";
 import { Phone } from "@/components/Phone";
 import { ShowBar, SiteCoil, SiteFooter, SiteNav, useMember } from "@/components/Site";
 import { Arrow, ButtonLink } from "@/components/ui";
+import { wakeApi } from "@/lib/api";
 import { COLORS, dp, sitePad } from "@/lib/design";
 import { familySeconds, showSeconds, useSample } from "@/lib/sample";
 
 // Two drawings of Home: the phone screen, and from 768 px the website.
 export default function Home() {
+  // The free server may be asleep. Start waking it now, so it is ready by the time someone signs up.
+  useEffect(() => wakeApi(), []);
   return (
     <>
       <Phone className="md:hidden">
@@ -24,6 +28,7 @@ export default function Home() {
 
 function PhoneHome() {
   const member = useMember();
+  const sample = useSample();
   return (
     <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-kumkum text-white">
       <Coil color={COLORS.turmeric} at={{ left: -62, top: -150, size: 640 }} />
@@ -43,9 +48,12 @@ function PhoneHome() {
               <ButtonLink tone="white" href="/join" icon={null}>I have an invite</ButtonLink>
             </>
           )}
-          <Link href="/listen" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
-            Hear a sample show
-          </Link>
+          {/* Only offered once the sample show is there to hear. */}
+          {sample.kind === "ready" && (
+            <Link href="/listen" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
+              Hear a sample show
+            </Link>
+          )}
         </div>
       </div>
     </main>
@@ -72,10 +80,12 @@ function WebsiteHome() {
           <p className="max-w-[460px] text-[22px] leading-[1.4]">
             Everyone leaves a voice note. Tap Listen and they become one small radio show, in the language you love.
           </p>
-          <Link href="/listen" className="flex min-h-[76px] items-center justify-between gap-[18px] bg-white px-[22px] text-[21px] font-semibold">
-            <span>Hear a sample show</span>
-            <Arrow />
-          </Link>
+          {show && (
+            <Link href="/listen" className="flex min-h-[76px] items-center justify-between gap-[18px] bg-white px-[22px] text-[21px] font-semibold">
+              <span>Hear a sample show</span>
+              <Arrow />
+            </Link>
+          )}
         </div>
       </header>
 

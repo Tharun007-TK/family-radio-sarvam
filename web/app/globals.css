@@ -62,6 +62,10 @@ h2 {
   transform-origin: 48% 50%;
   animation: coil-turn 9s linear infinite;
 }
+/* A small coil inside a button, while it waits for the server: faster, so the movement is easy to see. */
+.coil-spin.coil-busy {
+  animation-duration: 1.4s;
+}
 
 /* The dial turns its chosen station to the top. */
 .dial-turn {

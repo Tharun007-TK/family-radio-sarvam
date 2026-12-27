@@ -1,44 +1,85 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import type { CSSProperties } from "react";
+import { useRouter } from "next/navigation";
+import type { CSSProperties, FormEvent } from "react";
 import { Coil } from "@/components/Coil";
 import { Phone } from "@/components/Phone";
+import { StateScreen } from "@/components/StateScreen";
 import { COLORS, dp } from "@/lib/design";
 import { InviteBlock } from "@/components/InviteBlock";
 import { Button, ErrorText, Field, TextLink, Waking, inputClass } from "@/components/ui";
-import { LANGUAGES, OfflineError, api, setListenIn, setToken, type Family, type Joined, type ShowLanguage } from "@/lib/api";
+import {
+  LANGUAGES, OfflineError, api, recordOnNextToday, setListenIn, setToken, wakeApi,
+  type Family, type Joined, type ShowLanguage,
+} from "@/lib/api";
 
 export default function CreateFamily() {
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [family, setFamily] = useState<Family | null>(null);
+  const [inviting, setInviting] = useState(false);
+  // Stops a second tap before the screen has had time to change.
+  const sending = useRef(false);
+  // One ID for this sign-up, kept across retries. If the first try did reach the server and only its
+  // answer was lost, the retry gets the same family back instead of making a second one.
+  const requestId = useRef<string | null>(null);
 
-  async function submit(form: FormData) {
+  // The free server may be asleep. Start waking it now, while the form is being filled in.
+  useEffect(() => wakeApi(), []);
+
+  // A plain submit handler, not <form action>: React runs form actions inside a transition, which
+  // held back the "Creating…" state until the request had finished, so the button looked unchanged
+  // and every extra tap made another family.
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setError(null);
+    const form = new FormData(event.currentTarget);
     const language = String(form.get("language")) as ShowLanguage;
+    requestId.current ??= crypto.randomUUID();
     try {
       const joined = await api<Joined>("/families", {
         method: "POST",
         json: {
           family_name: form.get("family_name"), name: form.get("name"), language,
           phone: String(form.get("phone") || "").trim() || null,
+          request_id: requestId.current,
         },
       }, setSlow);
       setToken(joined.token);
       setListenIn(language);
       setFamily(joined.family);
     } catch (e) {
-      setError(e instanceof OfflineError ? "No signal. Check your internet and try again." : (e as Error).message);
-    } finally {
+      setError(e instanceof OfflineError
+        ? "We couldn't reach the radio. Check your internet, then tap Create family again."
+        : (e as Error).message);
+      sending.current = false;
       setBusy(false);
     }
   }
 
-  if (family) return <Phone wide><InviteBlock family={family} firstTime /></Phone>;
+  if (family && inviting) return <Phone wide><InviteBlock family={family} firstTime /></Phone>;
+  if (family) {
+    return (
+      <Phone wide>
+        <StateScreen look="kumkum" title={`${family.name} is ready.`}
+          actions={<>
+            <Button tone="white" autoFocus onClick={() => { recordOnNextToday(); router.push("/today"); }}>
+              Record your first note
+            </Button>
+            <Button tone="ink" onClick={() => setInviting(true)}>Invite family</Button>
+          </>}>
+          <p>Start the first show with your own voice. Tell your family about your day.</p>
+        </StateScreen>
+      </Phone>
+    );
+  }
 
   // One form, two drawings: the phone screen (red header on top), and from 768 px the website screen
   // (red half on the left, form on the right).
@@ -50,7 +91,8 @@ export default function CreateFamily() {
           <Coil color={COLORS.turmeric} turns={3} at={{ right: -90, top: -96, size: 380 }} className="md:hidden" />
           <Coil color={COLORS.ink} className="hidden md:block"
             style={{ position: "absolute", left: -90, top: 40, width: 780, height: 780 }} />
-          <div className="relative">
+          {/* While the family is being made, links are switched off so a stray tap can't leave the page. */}
+          <div className="relative data-[busy=true]:opacity-50" inert={busy} data-busy={busy}>
             <span className="md:hidden"><TextLink href="/">Back</TextLink></span>
             <Link href="/" className="hidden min-h-[44px] items-center text-2xl font-bold tracking-[-0.03em] md:inline-flex">Family Radio</Link>
           </div>
@@ -61,7 +103,8 @@ export default function CreateFamily() {
             Who&apos;s<br />in your<br />family?
           </h1>
         </header>
-        <form action={submit} className="flex flex-1 flex-col gap-4 px-6 pb-7 pt-6 md:flex-[1_1_420px] md:justify-center md:gap-[22px] md:px-[5%] md:py-14">
+        <form onSubmit={submit} aria-busy={busy} className="flex flex-1 flex-col gap-4 px-6 pb-7 pt-6 md:flex-[1_1_420px] md:justify-center md:gap-[22px] md:px-[5%] md:py-14">
+          <fieldset disabled={busy} className="contents">
           <Field label="Family name">
             <input name="family_name" required maxLength={60} autoComplete="off" className={inputClass} />
           </Field>
@@ -76,12 +119,21 @@ export default function CreateFamily() {
           <Field label="Phone number, if you want calls" hint="Only your family sees it.">
             <input name="phone" type="tel" inputMode="tel" maxLength={20} autoComplete="tel" className={inputClass} />
           </Field>
+          </fieldset>
           <ErrorText message={error} />
-          <Waking show={slow} />
+          {/* Phone: the waking line sits above the button, which stays put at the bottom. */}
+          <div className="md:hidden"><Waking show={slow} /></div>
           <div className="mt-auto md:mt-2">
-            <Button type="submit" disabled={busy}>{busy ? "Creating…" : "Create family"}</Button>
+            {/* Not `disabled`: that would fade the button. Taps while busy are ignored by `sending`. */}
+            <Button type="submit" aria-disabled={busy}
+              icon={busy ? <Coil color="currentColor" spin className="coil-busy size-8 shrink-0" /> : undefined}>
+              {busy ? "Creating your family…" : "Create family"}
+            </Button>
           </div>
-          <div className="hidden md:block"><TextLink href="/join">I already have an invite</TextLink></div>
+          {/* Laptop: while busy, the waking line takes the invite link's place, so the button doesn't move. */}
+          <div className="hidden min-h-[44px] md:block">
+            {busy ? <Waking show={slow} /> : <TextLink href="/join">I already have an invite</TextLink>}
+          </div>
         </form>
       </main>
     </Phone>

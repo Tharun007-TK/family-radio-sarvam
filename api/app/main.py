@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app import audio, config
 from app.jobs import RESTART_MESSAGE, run_episode_job
-from app.security import RateLimiter, hash_token, new_invite_code, new_token, normalise_invite_code, today_start_utc
+from app.security import RateLimiter, SignupMemory, hash_token, new_invite_code, new_token, normalise_invite_code, today_start_utc
 from app.transcribe import transcribe_note
 
 log = logging.getLogger("family_radio.api")
@@ -65,6 +65,8 @@ class MemberDetails(BaseModel):
 
 class NewFamily(MemberDetails):
     family_name: str = Field(min_length=1, max_length=60)
+    # One random ID per sign-up form, so the same sign-up sent twice makes one family (see SignupMemory).
+    request_id: str | None = Field(default=None, min_length=16, max_length=64)
 
     @field_validator("family_name")
     @classmethod
@@ -174,10 +176,16 @@ def health() -> dict:
 @router.post("/families", status_code=201)
 def create_family(body: NewFamily, request: Request) -> dict:
     store = get_store(request)
-    family = store.create_family(body.family_name, new_invite_code())
-    token = new_token()
-    member = store.create_member(family["id"], body.name, body.language, body.phone, hash_token(token))
-    return {"token": token, "family": public_family(family), "member": public_member(member)}
+
+    def make() -> dict:
+        family = store.create_family(body.family_name, new_invite_code())
+        token = new_token()
+        member = store.create_member(family["id"], body.name, body.language, body.phone, hash_token(token))
+        return {"token": token, "family": public_family(family), "member": public_member(member)}
+
+    if body.request_id is None:
+        return make()
+    return request.app.state.signups.once(body.request_id, make)
 
 
 @router.post("/families/join", status_code=201)
@@ -339,6 +347,7 @@ def create_app(store=None, sarvam_factory=None) -> FastAPI:
     app.state.store = store
     app.state.sarvam_factory = sarvam_factory
     app.state.join_limiter = RateLimiter(config.JOIN_ATTEMPTS_PER_WINDOW, config.JOIN_WINDOW_SECONDS)
+    app.state.signups = SignupMemory()
     app.add_middleware(
         CORSMiddleware, allow_origins=config.WEB_ORIGINS,
         allow_methods=["GET", "POST", "DELETE"], allow_headers=["Authorization", "Content-Type"],
