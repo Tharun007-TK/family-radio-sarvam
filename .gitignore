@@ -26,3 +26,6 @@ out/
 *.aac
 *.flac
 *.amr
+
+# Supabase CLI link state (project ref, connection details). Never commit.
+supabase/.temp/
