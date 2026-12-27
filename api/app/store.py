@@ -100,10 +100,12 @@ class SupabaseStore:
         rows = self.db.table("episodes").select("id").eq("family_id", family_id).gte("created_at", since).execute().data
         return len(rows)
 
-    def fail_unfinished_episodes(self, error: str) -> int:
+    def fail_unfinished_episodes(self, error: str, no_progress_since: str) -> int:
+        """Fails shows that are unfinished and have not moved since no_progress_since (a UTC time)."""
         rows = (
-            self.db.table("episodes").update({"status": "failed", "error": error})
-            .in_("status", ["queued", "writing", "recording"]).execute().data
+            self.db.table("episodes").update({"status": "failed", "error": error, "failed_step": "restart"})
+            .in_("status", ["queued", "writing", "recording"]).lt("updated_at", no_progress_since)
+            .execute().data
         )
         return len(rows)
 

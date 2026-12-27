@@ -10,7 +10,7 @@ from app.fake_sarvam import FakeSarvam
 from app.fake_store import FakeStore
 from app.jobs import FAILED_MESSAGE, RESTART_MESSAGE
 from app.main import create_app
-from app.security import INVITE_ALPHABET
+from app.security import INVITE_ALPHABET, new_invite_code
 
 
 def build(store=None, sarvam=None):
@@ -299,16 +299,98 @@ def test_a_failed_show_can_be_made_again_and_still_counts(env):
     assert env.store.count_episodes_since(family["family"]["id"], "2000-01-01") == 2
 
 
-def test_server_restart_marks_unfinished_shows_as_failed(make_audio):
-    store = FakeStore()
-    family = store.create_family("F", "ABCDEFGHJK")
-    stuck = store.create_episode({"family_id": family["id"], "language": "ta-IN", "notes_hash": "h", "note_ids": []})
-    store.update_episode(stuck["id"], {"status": "recording"})
+def minutes_ago(minutes):
+    from datetime import datetime, timedelta, timezone
+    return (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
+
+
+def unfinished_show(store, status="recording", last_progress_minutes_ago=0):
+    family = store.create_family("F", new_invite_code())
+    show = store.create_episode({"family_id": family["id"], "language": "ta-IN", "notes_hash": "h", "note_ids": []})
+    store.episodes[show["id"]].update(status=status, updated_at=minutes_ago(last_progress_minutes_ago))
+    return show["id"]
+
+
+def start_a_server(store):
     _, _, app = build(store=store)
     with TestClient(app):
         pass  # starting the app runs the startup check
-    assert store.episodes[stuck["id"]]["status"] == "failed"
-    assert store.episodes[stuck["id"]]["error"] == RESTART_MESSAGE
+
+
+def test_a_second_server_starting_does_not_fail_a_show_in_progress():
+    # On 27 December a local API shared the live database: each start used to fail every unfinished show.
+    store = FakeStore()
+    busy = unfinished_show(store, "writing", last_progress_minutes_ago=0)
+    nearly = unfinished_show(store, "recording", last_progress_minutes_ago=9)
+    start_a_server(store)
+    assert store.episodes[busy]["status"] == "writing"
+    assert store.episodes[nearly]["status"] == "recording"
+
+
+def test_a_show_with_no_progress_for_10_minutes_is_failed_at_startup_as_a_restart():
+    store = FakeStore()
+    stuck = unfinished_show(store, "recording", last_progress_minutes_ago=11)
+    start_a_server(store)
+    assert store.episodes[stuck]["status"] == "failed"
+    assert store.episodes[stuck]["error"] == RESTART_MESSAGE
+    assert store.episodes[stuck]["failed_step"] == "restart"
+
+
+def test_looking_at_an_abandoned_show_marks_it_failed_so_it_can_be_made_again(env):
+    family = new_family(env.client)
+    send_note(env, family["token"])
+    show = make_show(env, family["token"]).json()
+    # Pretend a restart stopped it while writing, 11 minutes ago.
+    env.store.episodes[show["id"]].update(status="writing", updated_at=minutes_ago(11), script=None)
+    r = env.client.get(f"/episodes/{show['id']}", headers=auth(family["token"]))
+    assert r.json()["status"] == "failed" and r.json()["error"] == RESTART_MESSAGE
+    again = make_show(env, family["token"])
+    assert again.status_code == 202 and again.json()["id"] != show["id"]
+
+
+def test_every_step_counts_as_progress(env):
+    """updated_at moves at every step, not only when the show is created."""
+    seen = []
+    real_update = env.store.update_episode
+
+    def update(episode_id, fields):
+        real_update(episode_id, fields)
+        seen.append((fields.get("status"), env.store.episodes[episode_id]["updated_at"]))
+
+    env.store.update_episode = update
+    family = new_family(env.client)
+    send_note(env, family["token"])
+    make_show(env, family["token"])
+    statuses = [status for status, _ in seen]
+    assert statuses == ["writing", "recording", "recording", "recording", "ready"]  # script, voice, joining, upload, done
+    times = [t for _, t in seen]
+    assert times == sorted(times) and len(set(times)) == len(times)
+
+
+@pytest.mark.parametrize("break_at,step", [
+    ("chat", "script"), ("speak", "voice"), ("join", "joining"), ("upload", "upload"), ("download", "prepare"),
+])
+def test_a_failed_show_saves_the_step_it_stopped_at_and_a_safe_message(env, monkeypatch, break_at, step):
+    family = new_family(env.client)
+    send_note(env, family["token"])
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("secret detail that must not reach the screen")
+
+    if break_at in ("chat", "speak"):
+        monkeypatch.setattr(env.sarvam, break_at, boom)
+    elif break_at == "join":
+        monkeypatch.setattr("app.audio.join_to_mp3", boom)
+    elif break_at == "upload":
+        monkeypatch.setattr(env.store, "upload_audio", boom)
+    else:
+        monkeypatch.setattr(env.store, "download_audio", boom)
+    show = make_show(env, family["token"]).json()
+    saved = env.store.episodes[show["id"]]
+    assert saved["status"] == "failed" and saved["failed_step"] == step
+    assert saved["error"] == FAILED_MESSAGE
+    shown = env.client.get(f"/episodes/{show['id']}", headers=auth(family["token"])).json()
+    assert "secret" not in str(shown) and "failed_step" not in shown
 
 
 # --- deleting ---
@@ -362,3 +444,32 @@ def test_made_up_ids_are_simply_not_found(env):
     assert env.client.get("/episodes/00000000-0000-0000-0000-000000000000",
                           headers=auth(family["token"])).status_code == 404
     assert env.client.delete("/notes/not-a-uuid", headers=auth(family["token"])).status_code == 404
+
+
+# --- the fake Sarvam switch for local work ---
+
+def test_fake_sarvam_is_off_by_default(monkeypatch):
+    import importlib
+    monkeypatch.delenv("FAKE_SARVAM", raising=False)
+    assert importlib.reload(config).FAKE_SARVAM is False
+
+
+def test_fake_sarvam_refuses_to_run_on_render(monkeypatch):
+    monkeypatch.setattr(config, "FAKE_SARVAM", True)
+    monkeypatch.setattr(config, "ON_RENDER", True)
+    app = create_app(FakeStore(), None)
+    with pytest.raises(RuntimeError, match="FAKE_SARVAM is set on Render"):
+        with TestClient(app):
+            pass
+
+
+def test_fake_sarvam_makes_a_whole_show_locally_without_credits(monkeypatch, make_audio):
+    monkeypatch.setattr(config, "FAKE_SARVAM", True)
+    monkeypatch.setattr(config, "ON_RENDER", False)
+    store = FakeStore()
+    with TestClient(create_app(store, None)) as client:
+        env = SimpleNamespace(client=client, store=store, make_audio=make_audio)
+        family = new_family(client)
+        assert send_note(env, family["token"]).status_code == 201
+        show = make_show(env, family["token"]).json()
+        assert store.episodes[show["id"]]["status"] == "ready"

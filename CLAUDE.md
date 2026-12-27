@@ -42,7 +42,8 @@ Hard deadline: 12 AM IST, 30 December 2026. Work phase by phase from PLAN.md.
 Check the current docs at https://docs.sarvam.ai before changing any of these.
 - Speech to text: `saaras:v4`, `mode="codemix"`. Instant requests accept up to 30 seconds, so stop
   recordings at 29. Pass family names as `keyterms` (50 at most).
-- Script: `sarvam-105b` via `chat.completions_v2` with a strict JSON schema and `reasoning_effort=None`.
+- Script: `sarvam-105b` via `chat.completions_v2` with a strict JSON schema and `reasoning_effort="none"`
+  (the string; Python `None` is sent as null and left thinking on when there was no schema).
   Always set `max_tokens`: v2 has no default limit for this model.
   - Never let the model number the notes. Use one fixed field per note: `intro_1`, `intro_2`...
   - The JSON sometimes breaks. Validate it, retry once with the schema, then once without it.

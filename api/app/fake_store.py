@@ -72,7 +72,8 @@ class FakeStore:
             if self.find_episode(row["family_id"], row["language"], row["notes_hash"]):
                 return None
             return self._new(self.episodes, {"status": "queued", "script": None, "audio_path": None,
-                                             "nudge_member_id": None, "error": None, **row})
+                                             "nudge_member_id": None, "error": None, "failed_step": None,
+                                             "updated_at": _now(), **row})
 
     def get_episode(self, episode_id):
         row = self.episodes.get(episode_id)
@@ -86,8 +87,8 @@ class FakeStore:
         )
 
     def update_episode(self, episode_id, fields):
-        if episode_id in self.episodes:
-            self.episodes[episode_id].update(fields)
+        if episode_id in self.episodes:  # like the database trigger: every update is progress
+            self.episodes[episode_id].update(fields, updated_at=_now())
 
     def delete_episode(self, episode_id):
         self.episodes.pop(episode_id, None)
@@ -98,11 +99,11 @@ class FakeStore:
     def count_episodes_since(self, family_id, since):
         return sum(1 for e in self.episodes.values() if e["family_id"] == family_id and e["created_at"] >= since)
 
-    def fail_unfinished_episodes(self, error):
+    def fail_unfinished_episodes(self, error, no_progress_since):
         count = 0
         for e in self.episodes.values():
-            if e["status"] in ("queued", "writing", "recording"):
-                e.update(status="failed", error=error)
+            if e["status"] in ("queued", "writing", "recording") and e["updated_at"] < no_progress_since:
+                e.update(status="failed", error=error, failed_step="restart", updated_at=_now())
                 count += 1
         return count
 

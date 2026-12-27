@@ -11,6 +11,7 @@ import re
 import tempfile
 import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
@@ -19,7 +20,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, field_validator
 
 from app import audio, config
-from app.jobs import RESTART_MESSAGE, run_episode_job
+from app.jobs import RESTART_MESSAGE, STALE_MINUTES, run_episode_job
 from app.security import RateLimiter, SignupMemory, hash_token, new_invite_code, new_token, normalise_invite_code, today_start_utc
 from app.transcribe import transcribe_note
 
@@ -160,6 +161,24 @@ def episode_response(store, episode: dict) -> dict:
     }
 
 
+def no_progress_since() -> str:
+    """Shows that have not moved since this time (10 minutes ago) are treated as abandoned."""
+    return (datetime.now(timezone.utc) - timedelta(minutes=STALE_MINUTES)).isoformat()
+
+
+UNFINISHED = ("queued", "writing", "recording")
+
+
+def fail_if_abandoned(store, episode: dict) -> dict:
+    """A show left unfinished by a restart would otherwise say "making" forever. When someone looks
+    at it and it has not moved for 10 minutes, mark it failed so they can make it again."""
+    updated = episode.get("updated_at")
+    if episode["status"] in UNFINISHED and updated and datetime.fromisoformat(updated) < datetime.fromisoformat(no_progress_since()):
+        store.update_episode(episode["id"], {"status": "failed", "error": RESTART_MESSAGE, "failed_step": "restart"})
+        return store.get_episode(episode["id"]) or episode
+    return episode
+
+
 def remove_episode(store, episode: dict) -> None:
     if episode.get("audio_path"):
         store.remove_audio([episode["audio_path"]])
@@ -293,6 +312,8 @@ def create_episode(body: NewEpisode, request: Request, background: BackgroundTas
 
     # Same notes, same language: reuse the show. This costs nothing.
     existing = store.find_episode(family_id, body.language, notes_hash)
+    if existing:
+        existing = fail_if_abandoned(store, existing)
     if existing and existing["status"] != "failed":
         return JSONResponse(episode_response(store, existing), status_code=200)
 
@@ -320,10 +341,29 @@ def get_episode(episode_id: str, request: Request, member: dict = Depends(curren
     episode = store.get_episode(episode_id) if valid_uuid(episode_id) else None
     if episode is None or episode["family_id"] != member["family_id"]:
         raise HTTPException(404, "We couldn't find that show.")
-    return episode_response(store, episode)
+    return episode_response(store, fail_if_abandoned(store, episode))
 
 
 # --- the app ---
+
+def real_or_fake_sarvam():
+    """Real Sarvam, unless FAKE_SARVAM is set for local work. Never fake on Render."""
+    if config.FAKE_SARVAM:
+        if config.ON_RENDER:
+            raise RuntimeError("FAKE_SARVAM is set on Render. The live API must use real Sarvam; remove FAKE_SARVAM.")
+        from app.fake_sarvam import FakeSarvam
+
+        log.warning("FAKE_SARVAM is on: no real Sarvam calls. Transcripts and scripts are canned; voices are beeps.")
+
+        def fake(on_cost):
+            client = FakeSarvam()
+            client.on_cost = on_cost
+            return client
+
+        return fake
+    from app.sarvam import SarvamClient
+    return lambda on_cost: SarvamClient(on_cost=on_cost)
+
 
 def create_app(store=None, sarvam_factory=None) -> FastAPI:
     """Tests pass a FakeStore and a FakeSarvam factory. The real server builds Supabase and Sarvam at startup."""
@@ -335,12 +375,13 @@ def create_app(store=None, sarvam_factory=None) -> FastAPI:
             from app.store import SupabaseStore
             app.state.store = SupabaseStore()
         if app.state.sarvam_factory is None:
-            from app.sarvam import SarvamClient
-            app.state.sarvam_factory = lambda on_cost: SarvamClient(on_cost=on_cost)
-        # Shows that were being made when the server stopped will never finish. Mark them failed.
-        stuck = app.state.store.fail_unfinished_episodes(RESTART_MESSAGE)
+            app.state.sarvam_factory = real_or_fake_sarvam()
+        # Shows that were being made when a server stopped will never finish. Mark them failed:
+        # Only shows with no progress for 10 minutes: another server (or this one, a moment ago)
+        # may be making a show right now, and starting a server must never fail it.
+        stuck = app.state.store.fail_unfinished_episodes(RESTART_MESSAGE, no_progress_since())
         if stuck:
-            log.info("Marked %d unfinished episode(s) as failed after a restart", stuck)
+            log.info("Marked %d abandoned episode(s) as failed (no progress for %d minutes)", stuck, STALE_MINUTES)
         yield
 
     app = FastAPI(title="Family Radio API", lifespan=lifespan)

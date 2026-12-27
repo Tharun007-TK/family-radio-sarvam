@@ -75,6 +75,12 @@ def sarvam_api_key() -> str:
 
 
 # --- Phase 2: server settings ---
+# Local work only. FAKE_SARVAM=1 uses app/fake_sarvam.py instead of Sarvam: a canned transcript and
+# script, and beeps for the host's voice. No credits are spent. Off unless set, and the server refuses
+# to start with it on Render (Render sets RENDER=true on every service).
+FAKE_SARVAM = os.getenv("FAKE_SARVAM", "").strip().lower() in ("1", "true", "yes")
+ON_RENDER = bool(os.getenv("RENDER"))
+
 SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY", "")  # secret / service role key: server only
 AUDIO_BUCKET = "audio"

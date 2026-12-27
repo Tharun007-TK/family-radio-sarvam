@@ -1,5 +1,9 @@
 """Make one episode in the background, saving its status as it goes:
-queued -> writing -> recording -> ready, or failed with a kind error.
+queued -> writing -> recording -> ready, or failed with a kind error and the step it stopped at.
+
+Every step saves the episode, and every save sets updated_at (a database trigger), so a show that
+is still being made always looks recent. Only a show with no progress for STALE_MINUTES is treated
+as abandoned by a restart.
 """
 
 import logging
@@ -12,6 +16,10 @@ log = logging.getLogger("family_radio.jobs")
 
 FAILED_MESSAGE = "The show didn't come together. Everyone's notes are safe. Making the show again usually fixes it."
 RESTART_MESSAGE = "The server restarted while making this show. Everyone's notes are safe. Please make it again."
+STALE_MINUTES = 10  # a step takes well under a minute; 10 minutes without progress means nobody is making it
+
+# The step names saved in failed_step, and the status the screen shows during each step.
+STEPS = {"writing": ("script", "writing"), "recording": ("voice", "recording"), "joining": ("joining", "recording")}
 
 
 def run_episode_job(store, sarvam_factory, episode_id: str) -> None:
@@ -20,6 +28,12 @@ def run_episode_job(store, sarvam_factory, episode_id: str) -> None:
         return
     family_id = episode["family_id"]
     client = sarvam_factory(lambda kind, rupees: store.add_cost(family_id, kind, rupees))
+    step = "prepare"  # loading the notes and their audio
+
+    def on_stage(stage: str) -> None:
+        nonlocal step
+        step, status = STEPS[stage]
+        store.update_episode(episode_id, {"status": status})  # also counts as progress
 
     try:
         members = {m["id"]: m for m in store.list_members(family_id)}
@@ -40,8 +54,10 @@ def run_episode_job(store, sarvam_factory, episode_id: str) -> None:
 
             result = make_episode(
                 client, prepared, episode["language"], tmp_dir / "out",
-                on_stage=lambda stage: store.update_episode(episode_id, {"status": stage}),
+                on_stage=on_stage,
             )
+            step = "upload"
+            store.update_episode(episode_id, {"status": "recording"})
             audio_path = f"{family_id}/episodes/{episode_id}.mp3"
             store.upload_audio(audio_path, result.mp3_path.read_bytes(), "audio/mpeg")
 
@@ -49,8 +65,8 @@ def run_episode_job(store, sarvam_factory, episode_id: str) -> None:
         script = {**result.script.to_dict(), "call_member": result.call_member, "timeline": result.timeline}
         store.update_episode(episode_id, {
             "status": "ready", "script": script, "audio_path": audio_path,
-            "nudge_member_id": call_note["member_id"], "error": None,
+            "nudge_member_id": call_note["member_id"], "error": None, "failed_step": None,
         })
     except Exception:  # a broken script, Sarvam being down, a missing file...: never leave a show stuck
-        log.exception("Episode %s failed", episode_id)
-        store.update_episode(episode_id, {"status": "failed", "error": FAILED_MESSAGE})
+        log.exception("Episode %s failed at step %s", episode_id, step)
+        store.update_episode(episode_id, {"status": "failed", "error": FAILED_MESSAGE, "failed_step": step})

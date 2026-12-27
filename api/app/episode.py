@@ -65,7 +65,8 @@ def prepare_notes(client, notes: list[Note], workdir: Path) -> list[PreparedNote
 
 def make_episode(client, notes: list[PreparedNote], language: str, out_dir: Path,
                  on_stage: Callable[[str], None] | None = None) -> Episode:
-    """on_stage, if given, is called with "writing" and then "recording", so the server can save progress."""
+    """on_stage, if given, is called with "writing", "recording" and then "joining", so the server can
+    save progress and knows which step a failure happened in."""
     if language not in config.VOICES:
         raise ValueError(f"No host voice is set up for {language}. Set up: {', '.join(config.VOICES)}")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -78,7 +79,8 @@ def make_episode(client, notes: list[PreparedNote], language: str, out_dir: Path
     if on_stage:
         on_stage("recording")
     mp3, timeline = record_show(client, script, [n.wav_path for n in notes], [n.name for n in notes],
-                                language, out_dir, out_dir / f"episode_{language}.mp3")
+                                language, out_dir, out_dir / f"episode_{language}.mp3",
+                                on_joining=(lambda: on_stage("joining")) if on_stage else None)
     for leftover in out_dir.glob(f"{language}_host_*.wav"):
         leftover.unlink()
 
