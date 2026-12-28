@@ -4,7 +4,7 @@ import pytest
 
 from app import config
 from app.fake_sarvam import FakeSarvam
-from app.script import FALLBACK_TITLE, NoteForScript, ScriptError, build_messages, build_schema, parse_script, write_script
+from app.script import SHOW_SCRIPTS, FALLBACK_TITLE, NoteForScript, ScriptError, build_messages, build_schema, parse_script, write_script
 
 NOTES = [
     NoteForScript("Paati", "இன்னைக்கு மாவடு ஊறுகாய் போட்டேன். முட்டி கொஞ்சம் வலிக்குது."),
@@ -332,3 +332,15 @@ def test_a_new_language_has_the_shubh_voice(language):
     from app import config
 
     assert config.VOICES[language] == config.Voice(model="bulbul:v3", speaker="shubh")
+
+
+@pytest.mark.parametrize("language", ["ta-IN", "hi-IN", "te-IN", "kn-IN", "ml-IN"])
+def test_names_stay_in_the_letters_they_were_typed_in(language):
+    # 28 December, real Hindi run: the host wrote Kiran as किरण, so the closing never matched the
+    # typed name and all three tries failed. Each Indian-language prompt now says to keep names as
+    # typed and shows a call example with <name> inside that language's sentence.
+    system = build_messages(NOTES, language, with_schema=True)[0]["content"]
+    assert "exactly as they are typed in the notes" in system
+    language_part = system.split("Rules:")[0]
+    example = next(line for line in language_part.split(". ") if "<name>" in line)
+    assert SHOW_SCRIPTS[language].search(example)  # the call example is in that language's script
