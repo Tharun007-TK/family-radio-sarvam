@@ -21,7 +21,7 @@ export function LanguageChoice({ name = "language", value, onChange, label = "I'
               className={`relative flex min-h-[64px] cursor-pointer flex-col justify-center border-2 border-ink px-4 py-2 has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-[3px] has-[:focus-visible]:outline-ink ${chosen ? "bg-ink text-white" : "bg-white text-ink"}`}>
               <input type="radio" name={name} value={l.code} checked={chosen} onChange={() => onChange(l.code)}
                 className="absolute size-px opacity-0" />
-              <span lang={l.code.split("-")[0]} className="font-mixed text-[22px] font-semibold leading-[1.2]">{l.native}</span>
+              <span lang={l.code.split("-")[0]} className="font-mixed text-[22px] font-semibold leading-[1.45]">{l.native}</span>
               {l.native !== l.name && <span className="text-[15px] font-medium leading-[1.3]">{l.name}</span>}
             </label>
           );

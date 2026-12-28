@@ -26,13 +26,14 @@ export function useMember(): boolean {
 /**
  * A big coil placed in real pixels as drawn on a 1280 px window, cropped by its section.
  * `right` is its distance from the right edge. On narrower windows it slides further right,
- * so it stays beside the words instead of behind them (text over the coil would be hard to read).
+ * so it stays beside the words instead of behind them. Below 768 px the words use the whole width,
+ * so there is no room beside them: the coil is not drawn (at 360 px it was off-screen anyway).
  */
 export function SiteCoil({ color, turns = 4, right, top, size }: {
   color: string; turns?: CoilTurns; right: number; top: number; size: number;
 }) {
   return (
-    <Coil color={color} turns={turns} style={{
+    <Coil color={color} turns={turns} className="hidden md:block" style={{
       position: "absolute", top, width: size, height: size,
       right: `min(${right}px, calc(${right}px - (1280px - 100vw) * 0.6))`,
     }} />
@@ -82,7 +83,7 @@ export function SiteFooter() {
   const member = useMember();
   return (
     <footer className={`on-dark relative flex flex-col gap-[72px] overflow-hidden bg-ink pb-9 pt-16 text-white ${sitePad}`}>
-      <SiteCoil color={COLORS.kumkum} right={-120} top={-90} size={520} />
+      <SiteCoil color={COLORS.kumkum} right={-120} top={-150} size={520} />
       <div className="relative flex flex-col items-start gap-7">
         <h2 className="text-[clamp(48px,7vw,96px)] font-semibold leading-[0.9] tracking-[-0.04em]">
           Who will you<br />call today?

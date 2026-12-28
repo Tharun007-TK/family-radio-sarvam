@@ -83,7 +83,8 @@ function WebsiteHome() {
       <header className={`relative flex min-h-[760px] flex-col justify-between gap-16 overflow-hidden bg-turmeric pb-12 pt-7 ${sitePad}`}>
         <SiteCoil color={COLORS.kumkum} right={-345} top={-110} size={1000} />
         <SiteNav />
-        <div className="relative flex max-w-[760px] flex-col items-start gap-8">
+        {/* As wide as the room left of the coil: it slides with the window (see SiteCoil). */}
+        <div className="relative flex max-w-[min(760px,calc(35vw+164px))] flex-col items-start gap-8">
           <h1 className="text-[clamp(60px,11vw,148px)] font-semibold leading-[0.86] tracking-[-0.055em]">Your family, on air.</h1>
           {/* Shows are made when someone taps Listen, not on a timetable. */}
           <p className="max-w-[460px] text-[22px] leading-[1.4]">

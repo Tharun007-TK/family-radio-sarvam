@@ -67,10 +67,8 @@ export function PhoneAsk({ memberId, onTyping }: { memberId: string; onTyping: (
         <form onSubmit={save} aria-busy={busy} className="flex flex-col gap-4">
           <PhoneField label="Your number" hint="Only your family sees it. Change +91 if your number is from another country." />
           <ErrorText message={error} />
-          <div className="flex items-center gap-6">
-            <Button type="submit" tone="ink" aria-disabled={busy} className="flex-1">{busy ? "Saving…" : "Save my number"}</Button>
-            <TextLink onClick={() => finish("gone")}>Not now</TextLink>
-          </div>
+          <Button type="submit" tone="ink" aria-disabled={busy}>{busy ? "Saving…" : "Save my number"}</Button>
+          <TextLink onClick={() => finish("gone")}>Not now</TextLink>
         </form>
       )}
     </section>

@@ -63,10 +63,12 @@ function SpeakerBand({ speaker, index, mine }: { speaker: Speaker; index: number
   const height = Math.min(300, Math.max(124, Math.round(speaker.seconds * 11.4)));
   const coilSize = Math.round(height * 1.1 + 45);
   return (
-    <li className={`relative flex flex-col justify-between overflow-hidden px-6 py-4 md:px-[5%] ${band.bg}`} style={{ height: dp(height) }}>
+    <li className={`relative flex flex-col justify-between overflow-hidden px-6 py-4 [container-type:inline-size] md:px-[5%] ${band.bg}`} style={{ height: dp(height) }}>
       <Coil color={band.coil} turns={turnsFor(speaker.seconds)}
         at={{ right: Math.round(2 - (height - 115) * 0.46), top: -30, size: coilSize }} />
-      <h2 className="relative text-[34px] font-semibold leading-none tracking-[-0.03em]">
+      {/* The left part of the band, clear of the coil on the right. A long name gets smaller type. */}
+      <h2 className="relative max-w-[58%] font-semibold leading-none tracking-[-0.03em] [overflow-wrap:anywhere]"
+        style={{ fontSize: nameSize(speaker.name, 58, 22, 34) }}>
         {speaker.name}{mine ? ", you" : ""}
       </h2>
       <p className="relative text-[17px] font-semibold">
@@ -159,9 +161,9 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
           {/* On the phone these two follow the headline; from 768 px they sit together on the right. */}
           <div className="contents md:flex md:max-w-[480px] md:flex-col md:gap-6 md:self-end">
             <p className="relative mt-4 text-[19px] leading-[1.4] md:mt-0 md:text-[22px]">Be the first to speak. The show begins with one voice.</p>
-            <div className="mt-auto pt-4 md:mt-0 md:pt-0"><SaveFamilyLine memberId={me.member.id} linked={me.member.linked} /></div>
+            <div className="mt-2 md:mt-0"><SaveFamilyLine memberId={me.member.id} linked={me.member.linked} /></div>
             <button type="button" onClick={() => setRecording(true)}
-              className="relative mt-3 flex min-h-[84px] w-full items-center justify-between bg-kumkum px-[22px] text-2xl font-semibold text-white">
+              className="relative mt-auto flex min-h-[84px] w-full items-center justify-between bg-kumkum px-[22px] text-2xl font-semibold text-white">
               <span>Speak first</span>
               <Arrow />
             </button>
@@ -240,13 +242,19 @@ function listenLook(iSpoke: boolean): string {
 }
 
 /**
- * The design's 44 px name, made smaller (down to 26 px) when its longest word would not fit across
- * the column, so a long name doesn't break in the middle. The column is a size container: 100cqw is
- * the width inside its padding. A letter of this font is a little over half its size wide.
+ * A name's size: `max` px, made smaller (down to `min`) when its longest word would not fit across
+ * `share` percent of its container, so a long name doesn't break in the middle. The container is a
+ * size container: 100cqw is its width inside the padding. A letter of this font is a little over half
+ * its size wide.
  */
-function nameFits(name: string): string {
+function nameSize(name: string, share: number, min: number, max: number): string {
   const longest = Math.max(...name.split(" ").map((w) => w.length));
-  return `clamp(26px, calc(100cqw / ${(longest * 0.58).toFixed(2)}), 44px)`;
+  return `clamp(${min}px, calc(${share}cqw / ${(longest * 0.58).toFixed(2)}), ${max}px)`;
+}
+
+/** The laptop column's 44 px name, as wide as the column allows (down to 26 px). */
+function nameFits(name: string): string {
+  return nameSize(name, 100, 26, 44);
 }
 
 /** The laptop screen: one column per person, as wide as they spoke long, then Speak and Listen. */

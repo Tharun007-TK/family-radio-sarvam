@@ -11,14 +11,14 @@ import { Button, ErrorText, Field, TextLink, Waking, inputClass } from "@/compon
 import { LanguageChoice } from "@/components/LanguageChoice";
 import { useDraft } from "@/lib/draft";
 import {
-  ApiError, OfflineError, api, clearAccountFamily, getToken, recordOnNextToday, setListenIn, setToken, suggestLanguage,
+  ApiError, OfflineError, api, cleanFamilyName, clearAccountFamily, getToken, recordOnNextToday, setListenIn, setToken, suggestLanguage,
   type Joined, type ShowLanguage,
 } from "@/lib/api";
 
 function JoinForm() {
   const router = useRouter();
   const { code } = useParams<{ code: string }>();
-  const familyName = useSearchParams().get("f")?.slice(0, 60) || null;
+  const familyName = cleanFamilyName(useSearchParams().get("f"));
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +71,9 @@ function JoinForm() {
   }
 
   const heading = wideTitle(46, 0.95);
+  // A long family name makes a long headline: smaller type from 768 px, so it stays clear of the coil.
+  const long = (familyName ?? "").length > 22;
+  const headingClass = long ? heading.className.replace("md:text-[clamp(52px,6.4vw,92px)]", "md:text-[clamp(40px,4.2vw,60px)]") : heading.className;
   return (
     // Phone: the welcome on peacock, the form on a white panel below.
     // From 768 px: the two side by side, as on the website's Create screen.
@@ -82,7 +85,7 @@ function JoinForm() {
         <div>
           <TextLink href="/">Back</TextLink>
         </div>
-        <h1 className={`mt-[var(--mt)] md:mt-0 ${heading.className}`} style={{ ...heading.style, "--mt": dp(198) } as CSSProperties}>
+        <h1 className={`mt-[var(--mt)] md:mt-0 ${headingClass}`} style={{ ...heading.style, "--mt": dp(198) } as CSSProperties}>
           {familyName ?? "Your family"} wants to hear from you.
         </h1>
       </header>

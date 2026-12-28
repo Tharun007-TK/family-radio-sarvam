@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { CSSProperties, FormEvent } from "react";
-import { Coil } from "@/components/Coil";
+import { Coil, CoilSlot } from "@/components/Coil";
 import { Phone } from "@/components/Phone";
 import { StateScreen } from "@/components/StateScreen";
 import { COLORS, dp } from "@/lib/design";
@@ -116,16 +116,17 @@ export default function CreateFamily() {
       <main className="flex flex-1 flex-col md:min-h-dvh md:flex-row md:flex-wrap">
         <header className="on-dark relative flex h-[var(--h)] shrink-0 flex-col justify-between overflow-hidden bg-kumkum px-6 pb-[22px] pt-5 text-white md:h-auto md:flex-[1_1_420px] md:px-[5%] md:pb-12 md:pt-7"
           style={{ "--h": dp(236) } as CSSProperties}>
-          <Coil color={COLORS.turmeric} turns={3} at={{ right: -90, top: -96, size: 380 }} className="md:hidden" />
-          <Coil color={COLORS.ink} className="hidden md:block"
-            style={{ position: "absolute", left: -90, top: 40, width: 780, height: 780 }} />
+          {/* Phone: top right, above the short first line of the headline. */}
+          <Coil color={COLORS.turmeric} turns={3} at={{ right: -90, top: -110, size: 380 }} className="md:hidden" />
           {/* While the family is being made, links are switched off so a stray tap can't leave the page. */}
           <div className="relative data-[busy=true]:opacity-50" inert={busy} data-busy={busy}>
             <span className="md:hidden"><TextLink href="/">Back</TextLink></span>
             <Link href="/" className="hidden min-h-[44px] items-center text-2xl font-bold tracking-[-0.03em] md:inline-flex">Family Radio</Link>
           </div>
+          {/* From 768 px: in the room between the logo and the headline, so it never reaches either. */}
+          <CoilSlot color={COLORS.ink} size={780} left={-90} fit minHeight={240} className="my-6 hidden md:block" />
           <h1 className="relative font-semibold tracking-[-0.04em] md:hidden" style={{ fontSize: dp(46), lineHeight: 0.95 }}>
-            Start your<br />family.
+            Start<br />your family.
           </h1>
           <h1 className="relative hidden text-[clamp(56px,7.6vw,100px)] font-semibold leading-[0.86] tracking-[-0.04em] md:block">
             Start<br />your<br />family.

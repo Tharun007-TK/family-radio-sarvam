@@ -243,10 +243,15 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
           // As on Today: the longer someone spoke today, the more turns their coil has.
           const seconds = me.notes.filter((n) => n.member_id === m.id).reduce((t, n) => t + n.duration, 0);
           return (
-            <li key={m.id} className={`relative flex min-h-[84px] items-center justify-between gap-4 overflow-hidden px-6 md:min-h-[104px] md:px-[8%] ${band.bg}`}>
-              <Coil color={band.coil} turns={turnsFor(seconds)} at={{ right: 84, top: -8, size: 100 }} />
-              <span className="relative text-[28px] font-semibold tracking-[-0.03em]">{m.name}{m.id === me.member.id ? ", you" : ""}</span>
-              <span className="relative flex flex-col items-end text-[17px] font-semibold">
+            <li key={m.id} className={`relative flex min-h-[84px] gap-4 overflow-hidden px-6 md:min-h-[104px] md:px-[8%] ${band.bg}`}>
+              {/* A long name gets smaller type (down to 20 px) before it would break mid-word. */}
+              <span className="relative min-w-0 flex-1 self-center font-semibold tracking-[-0.03em] [overflow-wrap:anywhere]"
+                style={{ fontSize: `clamp(20px, calc((100vw - 290px) / ${(Math.max(...m.name.split(" ").map((w) => w.length)) * 0.58).toFixed(2)}), 28px)` }}>{m.name}{m.id === me.member.id ? ", you" : ""}</span>
+              {/* Its own space between the name and the language, so it never sits behind either. */}
+              <span aria-hidden="true" className="relative w-[100px] shrink-0">
+                <Coil color={band.coil} turns={turnsFor(seconds)} style={{ position: "absolute", left: 0, top: -8, width: 100, height: 100 }} />
+              </span>
+              <span className="relative flex shrink-0 flex-col items-end justify-center text-[17px] font-semibold">
                 {languageName(m.language)}
                 {/* Only for people who haven't spoken today. It opens WhatsApp; nothing is sent by itself. */}
                 {m.id !== me.member.id && seconds === 0 && (

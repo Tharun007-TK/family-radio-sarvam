@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, OfflineError, api, type Note } from "@/lib/api";
 import { COLORS, dp } from "@/lib/design";
-import { Coil } from "./Coil";
+import { CoilSlot } from "./Coil";
 import { StateScreen } from "./StateScreen";
 import { WideCoil, wideTitle } from "./Wide";
 import { Button, TextLink } from "./ui";
@@ -204,9 +204,6 @@ export function Recorder({ onClose, onSent, notice = null, onUnsent }: {
     // Phone: the question at the top, the countdown and stop button at the bottom.
     // From 768 px: Cancel top-left, the question bottom-left under the coil, the controls bottom-right.
     <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-kumkum text-white md:grid md:grid-cols-2 md:grid-rows-[auto_1fr] md:gap-x-[8%] md:px-[5%] md:pb-14">
-      {/* The coil turns while the phone is listening, and stops when the note is done. */}
-      <Coil color={COLORS.ink} spin={recordingNow} className="md:hidden"
-        at={listening ? { left: -45, top: 232, size: 480 } : { left: -20, top: 150, size: 400 }} />
       <WideCoil color={COLORS.ink} spin={recordingNow} />
 
       <div className="relative flex flex-col gap-[14px] px-6 pt-7 md:contents">
@@ -218,6 +215,11 @@ export function Recorder({ onClose, onSent, notice = null, onUnsent }: {
           </h1>
         </div>
       </div>
+
+      {/* Phone: the coil turns while the phone is listening, and stops when the note is done. It fills
+          the room between the question and the controls, and never reaches either. */}
+      <CoilSlot color={COLORS.ink} spin={recordingNow} fit className="my-4 md:hidden"
+        size={listening ? 480 : 400} left={listening ? -45 : -20} />
 
       {listening ? (
         <div className="relative mt-auto flex items-end justify-between px-6 pb-8 md:mt-0 md:self-end md:px-0 md:pb-0">

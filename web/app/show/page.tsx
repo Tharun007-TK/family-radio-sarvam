@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Coil } from "@/components/Coil";
+import { Coil, CoilSlot } from "@/components/Coil";
 import { Dial } from "@/components/Dial";
 import { MeGate } from "@/components/MeGate";
 import { Phone } from "@/components/Phone";
@@ -246,8 +246,8 @@ function Making({ step, slow, episode, takeFocus, onPlay, ask }: {
   // Phone: everything at the bottom. From 768 px: the step bottom-left under the coil, the rest bottom-right.
   return (
     <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-ink text-white" aria-busy={!ready}>
-      {/* With the phone question below, a smaller coil leaves room for it. */}
-      <Coil color={COLORS.turmeric} spin={!ready} at={ask ? { left: -40, top: -150, size: 380 } : { left: -45, top: 60, size: 480 }} className="md:hidden" />
+      {/* Phone: in the room above the words; with the phone question below, it slides up and is cropped. */}
+      <CoilSlot color={COLORS.turmeric} spin={!ready} size={480} left={-45} minHeight={120} className="md:hidden" />
       <WideCoil color={COLORS.turmeric} spin={!ready} />
       <div className="relative mt-auto flex flex-col gap-5 px-6 pb-7 md:grid md:grid-cols-2 md:items-end md:gap-x-[8%] md:px-[5%] md:pb-14 md:pt-[50dvh]">
         <h1 ref={title} tabIndex={-1} className={`${heading.className} min-h-[var(--mh)] outline-none md:min-h-0`}

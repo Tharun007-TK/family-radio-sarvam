@@ -338,3 +338,16 @@ export function remindLink(member: Member, familyName: string): string {
 export function formatInviteCode(code: string): string {
   return code.replace(/(.{4})(.{4})(.*)/, "$1-$2-$3");
 }
+
+/**
+ * The family name carried in an invite link (?f=...). Anyone can edit a link, so it is untrusted:
+ * control and direction-changing characters are removed, spaces are tidied, and it is cut to
+ * 40 characters. React and Next.js escape it wherever it is shown. Empty means "no name".
+ */
+export function cleanFamilyName(raw: string | null | undefined): string | null {
+  const text = (raw ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>]/g, "")
+    .replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  const letters = [...text]; // count letters, not UTF-16 halves, so an Indian-script name isn't cut mid-letter
+  return letters.length > 40 ? `${letters.slice(0, 39).join("").trimEnd()}…` : text;
+}

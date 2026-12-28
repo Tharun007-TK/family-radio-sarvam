@@ -46,3 +46,31 @@ export function Coil({
     </svg>
   );
 }
+
+/**
+ * A phone screen's coil, placed in the empty space between the words instead of on top of them.
+ * The slot is a flex box that takes whatever room is left, so the coil can never sit behind text.
+ * - Normally the coil keeps its design size and stands on the bottom of the slot: when room is short
+ *   it slides up and is cropped by the top of the screen, as in the design.
+ * - `fit`: there are words above the slot too, so the coil is made smaller to fit the room instead.
+ * `left`/`right` and `size` are design pixels, as in `at`.
+ */
+export function CoilSlot({
+  color, turns = 4, spin = false, size, left, right, fit = false, minHeight = 0, className = "",
+}: {
+  color: string; turns?: CoilTurns; spin?: boolean; size: number; left?: number; right?: number;
+  fit?: boolean; minHeight?: number; className?: string;
+}) {
+  // The lowest stroke is 9.5% above the drawing's bottom edge, so the drawing can hang a little below
+  // the slot and still leave a clear gap above the words.
+  const box = fit ? `min(${dp(size)}, 100cqh)` : dp(size);
+  return (
+    <div aria-hidden="true" className={`pointer-events-none relative flex-1 ${className}`}
+      style={{ minHeight: dp(minHeight), containerType: "size" }}>
+      <Coil color={color} turns={turns} spin={spin} style={{
+        position: "absolute", width: box, height: box, bottom: fit ? 0 : `calc(${box} * -0.03)`,
+        left: left !== undefined ? dp(left) : undefined, right: right !== undefined ? dp(right) : undefined,
+      }} />
+    </div>
+  );
+}
