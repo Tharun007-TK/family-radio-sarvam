@@ -161,10 +161,9 @@ Deploying: [api/README.md](api/README.md) (Docker on Render) and [web/README.md]
 - **Notes are up to 30 seconds** (one Saaras request). The recorder stops at 29.
 - **The free server sleeps.** The first request after a quiet spell can take up to a minute; the app
   says it is waking up and keeps trying.
-- **The limit on joining is shared by everyone right now.** The server cannot yet tell visitors apart
-  behind Render's proxy, so join attempts are counted together, and the limit on new families is off.
-  The fix (Cloudflare's `CF-Connecting-IP` header) is known but not yet made.
-- **Slow pages:** the Today page takes 1.5 to 2.5 seconds to load, because the database is in another region.
+- **Pages wait on a far-away database.** The server (Oregon) and the database are in different
+  regions. Reads that don't depend on each other now run at the same time, and a page you come back
+  to shows what it had at once while it refreshes. A first visit still takes about a second.
 - **No sample show yet** on the home page; the site says so instead.
 - **Google's sign-in screen shows the Supabase address** (`….supabase.co`), not "Family Radio";
   showing our own address needs a paid custom domain. The Google app has no logo, because a logo needs

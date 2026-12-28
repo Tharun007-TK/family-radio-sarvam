@@ -18,6 +18,13 @@ The free Render server sleeps when idle. The first request after a quiet spell t
 the web app shows a "waking up" message and retries for 90 seconds.
 
 ## Passed (checked)
+- **Visitor address (29 Dec):** rate limits use Cloudflare's `CF-Connecting-IP`. Live check with a
+  wrong invite code: a faked `X-Forwarded-For` was logged as `forwarded entries=4, matches the entry
+  Cloudflare added=yes`; a faked `CF-Connecting-IP` is refused by Cloudflare (403, error 1000) before
+  it reaches us. The join limit is per visitor again and the new-family limit is on.
+- **Faster pages (29 Dec), live, 360 px browser:** `/me` 1.69 s to 1.11 s (median of 15);
+  `/episodes` 0.95 to 0.81 s. First visit to Today, Family or Show: about 1.8 to 2.4 s before, about
+  0.8 to 1.2 s after. Coming back to a page: about 0.2 s (saved copy, refreshed quietly).
 - **Tests:** 267 pass with the fake Sarvam client (28 Dec, after Prompt 8A). Web: lint, type check
   and production build pass.
 - **Live full flow, 28 Dec, with a brand-new family and real Sarvam** (before the last fixes below):
@@ -36,15 +43,9 @@ the web app shows a "waking up" message and retries for 90 seconds.
 - **Logs:** Sarvam cost lines appear on Render; database addresses and `httpx` request lines do not.
 
 ## Failed or not set
-- **Visitor address:** on Render the last `X-Forwarded-For` entry is a proxy, not the visitor. So the
-  join limit (10 per 15 minutes) is shared by everyone, and the new-family limit is turned off
-  (`FAMILY_LIMIT_ON`). Fix: read `CF-Connecting-IP` / `True-Client-IP` (Cloudflare sets them and
-  overwrites any value a visitor sends), check it with one faked header and yes/no logs, then turn
-  the family limit back on.
 - **Render Health Check Path** is still empty. Set it to `/health` by hand: Render dashboard >
   family-radio-sarvam > Settings > Health Checks. The Render tools here cannot change it.
 - **No sample show:** `web/public/sample/` has the example and the steps, but no `sample.json` or MP3s.
-- **The Today page loads slowly** (1.5 to 2.5 s): the server and database are in different regions.
 
 ## Never tested
 - The full live flow **after** the 28 December fixes (shorter reason, call note, delete everything).
@@ -93,7 +94,7 @@ More detail: `api/README.md` (Supabase, Render) and `web/README.md` (Vercel, pho
   (on Render it is set to the Vercel address; locally it defaults to `http://localhost:3000`)
 - Optional, with defaults in `api/app/config.py`: `DAILY_RUPEE_LIMIT`, `NOTES_PER_FAMILY_PER_DAY`,
   `EPISODES_PER_FAMILY_PER_DAY`, `SCRIPT_MAX_TOKENS`, `TAMIL_TTS_MODEL`, `TAMIL_TTS_SPEAKER`,
-  `ENGLISH_TTS_MODEL`, `ENGLISH_TTS_SPEAKER`, `FAMILY_LIMIT_ON` (off), `FAMILIES_PER_IP_PER_HOUR`
+  `ENGLISH_TTS_MODEL`, `ENGLISH_TTS_SPEAKER`, `FAMILY_LIMIT_ON` (on unless set to 0), `FAMILIES_PER_IP_PER_HOUR`
 - `SUPABASE_DB_URL` exists only in the local `api/.env`, for running migrations. It gives full control
   of the database: never add it to Render, Vercel or Git.
 
@@ -273,6 +274,5 @@ secret key never goes in `web/`.
    submitted link in a private window, and record the results here.
 2. Set the Render Health Check Path to `/health`.
 3. Record the demo video, add its link to README.md, and add the sample show if the voices are ready.
-4. After the deadline: the visitor address fix, then turn the new-family limit back on.
-5. Real-phone checks still open: scan the invite QR with a phone camera; a native speaker's view of
+4. Real-phone checks still open: scan the invite QR with a phone camera; a native speaker's view of
    Hindi, Telugu, Kannada and Malayalam (including the new no-gender rule).
