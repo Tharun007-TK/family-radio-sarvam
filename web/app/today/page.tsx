@@ -1,5 +1,6 @@
 "use client";
 
+import { SwitchFamilyLink } from "@/components/SaveFamily";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Coil, turnsFor } from "@/components/Coil";
@@ -103,9 +104,13 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
           {/* One short arc: nobody has spoken yet. */}
           <Coil color={COLORS.kumkum} turns={1} at={{ left: -432, top: 146, size: 1100 }} className="md:hidden" />
           <WideCoil color={COLORS.kumkum} turns={1} />
+          {/* Its own row, so the row below stays as it is for everyone else. */}
+          {/* Phone: on its own row, so the row below stays as it is. From 768 px: in that row, where there's room. */}
+          <SwitchFamilyLink linked={me.member.linked} className="relative -mb-2 -mt-3 inline-flex min-h-[44px] items-center self-end text-[17px] font-semibold underline underline-offset-4 md:hidden" />
           <header className="relative flex items-center justify-between md:col-span-2">
             <h1 className="font-semibold tracking-[-0.04em]" style={{ fontSize: dp(64), lineHeight: 0.9 }}>Today</h1>
             <div className="flex gap-5">
+              <SwitchFamilyLink linked={me.member.linked} className="hidden min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4 md:inline-flex" />
               <Link href="/family#past-shows" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
               Past shows
             </Link>
@@ -152,6 +157,7 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
               <Link href="/family#past-shows" className="inline-flex min-h-[44px] items-center font-semibold underline underline-offset-4">
                 Past shows
               </Link>
+              <SwitchFamilyLink linked={me.member.linked} className="flex min-h-[44px] items-center justify-end font-semibold underline underline-offset-4" />
             </p>
           </header>
 
@@ -205,6 +211,7 @@ function LaptopToday({ me, speakers, iSpoke, onSpeak }: {
         <h1 className="text-[104px] font-semibold leading-[0.82] tracking-[-0.04em]">Today</h1>
         <div className="flex items-center gap-8">
           <p className="text-lg">{speakers.length} of {me.members.length} have spoken</p>
+          <SwitchFamilyLink linked={me.member.linked} className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4" />
           <Link href="/family#past-shows" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
             Past shows
           </Link>

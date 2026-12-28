@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ACCOUNTS_ON } from "@/lib/api";
+import { ACCOUNTS_ON, api, type AccountFamily } from "@/lib/api";
 import { Button, ErrorText } from "./ui";
 
 /**
@@ -40,4 +41,25 @@ export function SaveFamilyButton({ tone = "white" }: { tone?: "white" | "ink" | 
       <ErrorText message={error} />
     </>
   );
+}
+
+/**
+ * "Switch family", for someone saved to a Google account with more than one family. Checked only when
+ * this member is saved to an account (`linked`), so guests never load the sign-in code.
+ */
+export function SwitchFamilyLink({ linked, className }: { linked?: boolean; className: string }) {
+  const [many, setMany] = useState(false);
+  useEffect(() => {
+    if (!ACCOUNTS_ON || !linked) return;
+    let live = true;
+    (async () => {
+      const { accountToken } = await import("@/lib/account");
+      if (!(await accountToken())) return;
+      const { families } = await api<{ families: AccountFamily[] }>("/account/families", { asAccount: true });
+      if (live) setMany(families.length > 1);
+    })().catch(() => {}); // if this fails, the link just stays hidden
+    return () => { live = false; };
+  }, [linked]);
+  if (!many) return null;
+  return <Link href="/account" className={className}>Switch family</Link>;
 }
