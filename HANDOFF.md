@@ -112,10 +112,12 @@ More detail: `api/README.md` (Supabase, Render) and `web/README.md` (Vercel, pho
 build time, so redeploy after changing it.
 
 ## Decisions that differ from CLAUDE.md or PLAN.md
-- **The show title and call reason are always in English**, even in a Tamil show. They appear on
-  screen, and the interface is in English. A code check rejects Indian-script letters in them, because
-  the model once returned the Tamil transcript as the English call reason. The spoken host lines stay
-  in the show's language.
+- **The show title and call reason are in the show's language** (decided 28 December, replacing an
+  older "always English" rule that hid the reason in every live Tamil show). Tamil show: Tamil title
+  and Tamil reason, shown in Noto Sans. English show: English title and reason. If an English show's
+  title or reason has Indian-script letters, the title becomes the fallback "Today on Family Radio" and
+  the reason is hidden. Neither ever fails a show. The log says which rule failed, never the text.
+  Do not bring back an English-only check.
 - **The family page is split into two screens.** PLAN.md asks for one "Family" screen with today's
   notes and the Record button. That became **Today** (notes, Speak, Listen) and **Family** (members,
   invite, listening language, delete my note, leave). That kept the recording screen simple.

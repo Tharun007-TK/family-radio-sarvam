@@ -57,43 +57,42 @@ def test_tamil_prompt_asks_for_spoken_tamil_and_whole_family_address():
     assert "பேச்சுத் தமிழ்" in system and "இன்னைக்கு not இன்று" in system
     assert "Someone give <name> a call tonight" in system
     assert "in the first person" in system
-    assert "Write the title and every spoken host line (opening, intros, closing) in Tamil" in system
-    assert "always write call_reason in English" in system
+    assert "Write the title, the call_reason and every spoken host line (opening, intros, closing) in Tamil" in system
     assert "faithful translation" in system
 
 
 # --- checking the reply ---
 
 def test_a_good_reply_becomes_a_script():
-    script = parse_script(good(), NAMES)
+    script = parse_script(good(), NAMES, "en-IN")
     assert script.intros == ["First, Paati.", "Now Arjun.", "And Meera."]
     assert script.call_note_number == 1
 
 
 def test_a_missing_intro_is_rejected():
     with pytest.raises(ScriptError, match="intro_2"):
-        parse_script(good(intro_2=None), NAMES)
+        parse_script(good(intro_2=None), NAMES, "en-IN")
 
 
 def test_an_empty_intro_is_rejected():
     with pytest.raises(ScriptError, match="intro_3"):
-        parse_script(good(intro_3="  "), NAMES)
+        parse_script(good(intro_3="  "), NAMES, "en-IN")
 
 
 @pytest.mark.parametrize("number", [0, 4, -1, "two", None, True, 1.5])
 def test_call_note_number_must_be_a_real_note(number):
     with pytest.raises(ScriptError):
-        parse_script(good(call_note_number=number), NAMES)
+        parse_script(good(call_note_number=number), NAMES, "en-IN")
 
 
 def test_call_note_number_as_digit_text_is_accepted():
     reply = good(call_note_number="2", closing="Someone give Arjun a call tonight.")
-    assert parse_script(reply, NAMES).call_note_number == 2
+    assert parse_script(reply, NAMES, "en-IN").call_note_number == 2
 
 
 def test_a_host_line_that_is_too_long_is_rejected():
     with pytest.raises(ScriptError, match="too long"):
-        parse_script(good(opening="அ" * 301), NAMES)
+        parse_script(good(opening="அ" * 301), NAMES, "en-IN")
 
 
 # --- retries ---
@@ -130,7 +129,7 @@ def test_max_tokens_is_always_sent():
 def test_closing_must_name_the_person_to_call():
     # In the real test the model said "Someone give Paati a call" in a family with no Paati.
     with pytest.raises(ScriptError, match="does not mention Arjun"):
-        parse_script(good(call_note_number=2, closing="Someone give Paati a call tonight."), NAMES)
+        parse_script(good(call_note_number=2, closing="Someone give Paati a call tonight."), NAMES, "en-IN")
 
 
 def test_prompt_uses_no_example_family_names():
@@ -143,29 +142,71 @@ def test_prompt_uses_no_example_family_names():
 def test_a_tamil_title_is_kept():
     # On 27 December two live Tamil shows failed because the title came back in Tamil.
     title = "இன்னைக்கு பாட்டி மாவடு ஊறுகாய் போட்டாங்க"
-    assert parse_script(good(title=title), NAMES).title == title
+    assert parse_script(good(title=title), NAMES, "ta-IN").title == title
 
 
 @pytest.mark.parametrize("title", [None, "", "   ", 7, "<name> made pickle.", "{\"title\": 1}", "x" * 121])
 def test_a_missing_long_or_odd_title_gets_the_fallback_and_never_fails(title):
-    assert parse_script(good(title=title), NAMES).title == FALLBACK_TITLE
+    assert parse_script(good(title=title), NAMES, "en-IN").title == FALLBACK_TITLE
 
 
 def test_a_title_on_two_lines_becomes_one_line():
-    assert parse_script(good(title="Paati made\n  pickle."), NAMES).title == "Paati made pickle."
+    assert parse_script(good(title="Paati made\n  pickle."), NAMES, "en-IN").title == "Paati made pickle."
 
 
-@pytest.mark.parametrize("reason", [None, "", "இன்னைக்கு நான் ஊருக்கு கிளம்புறேன்.", "<name> said hi", "x" * 301])
-def test_a_bad_call_reason_is_hidden_and_the_show_kept(reason):
-    # In an earlier test the English show's call_reason came back as the Tamil transcript.
-    script = parse_script(good(call_reason=reason), NAMES)
+@pytest.mark.parametrize("language", ["ta-IN", "en-IN"])
+@pytest.mark.parametrize("reason", [None, "", "   ", 7, "<name> said hi", "x" * 301])
+def test_a_bad_call_reason_is_hidden_and_the_show_kept(reason, language):
+    script = parse_script(good(call_reason=reason), NAMES, language)
     assert script.call_reason == "" and script.call_note_number == 1
+
+
+def test_a_tamil_show_keeps_a_tamil_call_reason():
+    # On 28 December a live Tamil show hid its reason, because the reason had to be in English.
+    reason = "இன்னைக்கு முட்டி கொஞ்சம் வலிக்குது."
+    assert parse_script(good(call_reason=reason), NAMES, "ta-IN").call_reason == reason
+
+
+def test_an_english_show_hides_a_reason_in_an_indian_script():
+    # In an earlier test the English show's call_reason came back as the Tamil transcript.
+    script = parse_script(good(call_reason="இன்னைக்கு நான் ஊருக்கு கிளம்புறேன்."), NAMES, "en-IN")
+    assert script.call_reason == "" and script.title == "Paati made mango pickle today."
+
+
+def test_an_english_show_gets_the_fallback_for_a_title_in_an_indian_script():
+    script = parse_script(good(title="இன்னைக்கு பாட்டி ஊறுகாய் போட்டாங்க"), NAMES, "en-IN")
+    assert script.title == FALLBACK_TITLE and script.call_reason == "My knee hurts a little today."
+
+
+@pytest.mark.parametrize("changes,rule", [
+    ({"call_reason": ""}, "call_reason not usable: empty"),
+    ({"call_reason": "x" * 301}, "call_reason not usable: too long"),
+    ({"call_reason": "<name> said hi"}, "call_reason not usable: copied placeholder"),
+    ({"call_reason": "என் முட்டி வலிக்குது"}, "call_reason not usable: Indian script in an English show"),
+    ({"title": "பாட்டி ஊறுகாய் போட்டாங்க"}, "title not usable: Indian script in an English show"),
+    ({"title": "<name> made pickle"}, "title not usable: copied placeholder"),
+])
+def test_the_log_says_which_rule_failed_but_never_the_text(caplog, changes, rule):
+    with caplog.at_level("WARNING", logger="family_radio.script"):
+        parse_script(good(**changes), NAMES, "en-IN")
+    assert rule in caplog.text
+    for value in changes.values():
+        assert not value or value not in caplog.text
+
+
+def test_prompt_asks_for_the_call_reason_in_the_show_language_as_a_faithful_quote():
+    for language, name in [("ta-IN", "Tamil"), ("en-IN", "English")]:
+        system = build_messages(NOTES, language, with_schema=True)[0]["content"]
+        reason_line = next(line for line in system.splitlines() if line.startswith("- call_reason:"))
+        assert f"in {name}" in reason_line
+        assert "faithful" in reason_line and "Do not invent" in reason_line
+        assert "always write call_reason in English" not in system
 
 
 @pytest.mark.parametrize("field", ["opening", "intro_2", "closing"])
 def test_a_missing_spoken_line_still_fails(field):
     with pytest.raises(ScriptError, match=f"Missing or empty field: {field}"):
-        parse_script(good(**{field: None}), NAMES)
+        parse_script(good(**{field: None}), NAMES, "en-IN")
 
 
 def test_tamil_prompt_has_its_own_call_example():
@@ -180,7 +221,7 @@ def test_tamil_prompt_has_its_own_call_example():
 ])
 def test_a_reply_that_copies_the_name_placeholder_is_rejected(field, value):
     with pytest.raises(ScriptError, match="placeholder"):
-        parse_script(good(**{field: value}), NAMES)
+        parse_script(good(**{field: value}), NAMES, "en-IN")
 
 
 def test_title_instruction_has_no_example_to_copy():

@@ -392,7 +392,10 @@ function CallScreen({ me, episode }: { me: Me; episode: Episode }) {
       <section className="on-light relative mt-auto flex flex-col gap-[18px] bg-white px-6 pb-5 pt-6 text-ink md:mt-0 md:flex-1 md:justify-center md:px-[5%] md:py-14 md:[&>*]:max-w-[480px]">
         {reason && (
           <div>
-            <p className="text-[28px] font-semibold leading-[1.1] tracking-[-0.025em]">&ldquo;{reason}&rdquo;</p>
+            {/* The reason is in the show's language. Tamil letters need Noto Sans, a little more line height and normal spacing. */}
+            <p className={`text-[28px] font-semibold ${INDIC.test(reason) ? "font-mixed leading-[1.35] tracking-normal" : "leading-[1.1] tracking-[-0.025em]"}`}>
+              &ldquo;{reason}&rdquo;
+            </p>
             <p className="mt-[10px] text-[17px] leading-[1.35]">{from}</p>
           </div>
         )}
