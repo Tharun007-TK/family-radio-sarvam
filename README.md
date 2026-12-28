@@ -173,12 +173,9 @@ Deploying: [api/README.md](api/README.md) (Docker on Render) and [web/README.md]
 
 ## What's next
 
-- Fix the visitor address, then turn the new-family limit back on.
-- **Another device without Google:** a one-time QR code or link (random, five minutes, works once)
-  for people who don't want a Google account. Google sign-in covers this for now.
-- A native speaker's check of the Hindi, Telugu, Kannada and Malayalam shows.
-- A weekly show, and a reminder when someone has not spoken for a few days.
-- Move the server next to the database to make pages faster.
+- **Join without Google:** a one-time QR code or link (random, five minutes, works once) to open
+  the family on another phone, for people who don't want a Google account.
+- **Weekly show:** one longer show for the week, so a family that missed a few days can catch up.
 
 ## Honest notes
 
