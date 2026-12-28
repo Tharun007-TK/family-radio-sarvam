@@ -15,7 +15,7 @@ The free Render server sleeps when idle. The first request after a quiet spell t
 the web app shows a "waking up" message and retries for 90 seconds.
 
 ## Passed (checked)
-- **Tests:** 145 pass with the fake Sarvam client (28 Dec). Web: lint, type check and production build pass.
+- **Tests:** 211 pass with the fake Sarvam client (28 Dec, after Prompt 6). Web: lint, type check and production build pass.
 - **Live full flow, 28 Dec, with a brand-new family and real Sarvam** (before the last fixes below):
   create, record a Tamil note, a Tamil show (Tamil title, thinking off, first try) and an English show
   (English title and reason, first try); a second member sees "Who to call" and the Call screen.
@@ -106,13 +106,27 @@ build time, so redeploy after changing it.
 - **The family page is split into two screens.** PLAN.md asks for one "Family" screen with today's
   notes and the Record button. That became **Today** (notes, Speak, Listen) and **Family** (members,
   invite, listening language, delete today's notes, delete everything of mine, sign out). That kept the recording screen simple.
-- **The listening language is saved on each phone** (in the browser), and starts from the language
-  chosen when joining. There is no API endpoint to change a member's language; keeping it on the phone
-  avoided adding one.
+- **The listening language** is saved on each phone (in the browser), so it changes at once, and since
+  Prompt 6.2 also to the member's details (`PATCH /me`).
+- **The family's creator is its first member** (Prompt 6.2), not a database column: the family and that
+  member are made together, before anyone can join. If they leave, the earliest remaining member takes
+  over. Only the creator can rename the family or replace the invite code.
+- **Hindi, Telugu, Kannada and Malayalam: the app writes the call sentence** (`CALL_LINES` in
+  `api/app/script.py`) with the name as typed. The model wrote names in the show's own letters, so the
+  typed-name check failed good shows. Tamil and English still check the model's own closing.
 - **Extra checks on the script**, beyond CLAUDE.md: every text field must be non-empty (`minLength: 1`
   in the schema), a reply that copies the `<name>` placeholder from the prompt is rejected, host lines
   are capped at 300 characters, and failed tries are logged by length only, never the family's words.
   All were added after real Sarvam runs returned empty or copied fields.
+
+## Added on 28 December (afternoon)
+- Four more show languages: Hindi, Telugu, Kannada, Malayalam (Bulbul v3, speaker `shubh`).
+  Real script check about Rs 0.7 in total.
+- Prompt 6: **6.1** Past shows (`GET /episodes`, `/show?id=`; replay never makes a show, its dial has
+  one station), **6.2** Edit my details and rename the family (`PATCH /me`, `PATCH /family`), **6.3**
+  invite QR code (qrcode 1.5.4, drawn on the device) and replace the code (`POST /family/invite-code`),
+  **6.5** Remind on WhatsApp. **6.4** already existed and was checked. **6.6** (another device) left out.
+- No database change was needed.
 
 ## Next things
 1. **Final check (29 Dec):** the full live flow with a brand-new family (about Rs 2), then open every

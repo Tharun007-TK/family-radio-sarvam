@@ -22,11 +22,16 @@ Kiran), not a real family.
 
 ## How it works
 
-1. Someone starts a family and shares the invite link (for example on WhatsApp).
-2. Each person taps the red button and speaks, for up to 29 seconds, in any language.
+1. Someone starts a family and shares the invite link on WhatsApp, or shows its QR code for a phone
+   camera to scan. The QR code is drawn on the device; the link never goes to an outside service.
+2. Each person taps the red button and speaks, for up to 29 seconds, in any language. They can hear
+   the note and record it again; it is sent only when they tap **Add to the show**.
 3. Anyone taps **Listen**. Family Radio makes one show for that language: a short host intro, then
    each person's own recording, then a closing line.
 4. The show ends with a suggestion: who to call, and why, taken from what that person said.
+5. Finished shows stay under **Past shows**. Replaying one only fetches it, so it never uses credits.
+   On Family, anyone who hasn't spoken today has a **Remind** link that opens WhatsApp with a short
+   message; nothing is sent by itself.
 
 ```mermaid
 flowchart LR
@@ -103,7 +108,8 @@ Deploying: [api/README.md](api/README.md) (Docker on Render) and [web/README.md]
 ## Privacy
 
 - Every request is checked against the member's family. Members get a random token; only its hash is
-  stored. Invite codes are 10 random characters, and join attempts are limited.
+  stored. Invite codes are 10 random characters, and join attempts are limited. The person who
+  started the family can replace the code, which stops the old link and QR code at once.
 - Audio sits in a private Supabase bucket and is played from signed links that expire within an hour.
 - What is kept: the family name, each person's name, language and optional phone number, each note's
   recording, words, language and length, each show's script and audio, and the cost of each Sarvam
@@ -118,7 +124,12 @@ Deploying: [api/README.md](api/README.md) (Docker on Render) and [web/README.md]
 ## Known limits
 
 - **Six show languages:** Tamil, English, Hindi, Telugu, Kannada and Malayalam. Tamil and English were
-  tested most; the other four have had only a short real check. Notes can be spoken in any language Saaras understands.
+  tested most. The other four had a short real check of the script: Telugu, Kannada and Malayalam
+  worked 6 of 6 times on the first try; Hindi 2 of 2, but with retries, before the last change. No
+  native speaker has judged them yet. In those four the app writes the call sentence itself, with the name as
+  typed, because the model wrote names in the show's own letters and a wrong name in those letters
+  can't be detected. Notes can be spoken in any language Saaras understands.
+- **The QR code** was checked by decoding screenshots, not yet with a real phone camera.
 - **Notes are up to 30 seconds** (one Saaras request). The recorder stops at 29.
 - **The free server sleeps.** The first request after a quiet spell can take up to a minute; the app
   says it is waking up and keeps trying.
@@ -132,7 +143,10 @@ Deploying: [api/README.md](api/README.md) (Docker on Render) and [web/README.md]
 ## What's next
 
 - Fix the visitor address, then turn the new-family limit back on.
-- More show languages, such as Hindi, Telugu, Kannada and Malayalam.
+- **Use on another device:** a one-time QR code and link (random, five minutes, works once, never the
+  real login token) to sign in on a second phone, with a list of signed-in devices that can be removed.
+  Planned but left out to keep the deadline.
+- A native speaker's check of the Hindi, Telugu, Kannada and Malayalam shows.
 - A weekly show, and a reminder when someone has not spoken for a few days.
 - Move the server next to the database to make pages faster.
 
