@@ -1,5 +1,6 @@
 """A blind listening test for the host's voice (29 December). Not used by the app.
 
+    uv run python -m app.voice_test lines              # one new host line per language (sarvam-105b)
     uv run python -m app.voice_test round1 --dry-run   # what it would make, and the cost
     uv run python -m app.voice_test round1             # makes the clips (real Sarvam)
     uv run python -m app.voice_test round2 ta-IN=C,D kn-IN=A,B te-IN=B,E   # the picks, at 0.8 and 0.95
@@ -18,13 +19,21 @@ from app import audio, config
 
 OUT = config.API_DIR.parent / "data" / "voice-test"
 
-# The same host line for every voice in a language: the line before Kavi's sambar note in each
-# language's review show (Tamil: the sample show), so you hear what listeners heard.
-LINES = {
+# The meaning every language's line must carry, written with the new script rules (SOUND_RULES).
+MEANING = "Next up is Kavi! This morning Kavi made sambar all by themselves, and everyone ate it."
+LINES_FILE = OUT / "lines.json"
+
+# The old lines, from the live prompt (the line before Kavi's sambar note in each review show).
+# Kept for comparison; round 1 uses the new lines in lines.json once they exist.
+OLD_LINES = {
     "ta-IN": "இப்போ Kavi-கிட்ட இருந்து ஒரு voice note வந்திருக்கு. அவங்க இன்னைக்கு காலையில தனியா சாம்பார் வச்சதா சொல்லிருக்காங்க.",
     "kn-IN": "ಮೊದಲು Kavi ಅವರ voice note ಕೇಳೋಣ. ಅವರು ಇಂದು ಬೆಳಗ್ಗೆ ತಾವು ಒಬ್ಬರೇ sambar ಮಾಡಿದ್ದರ ಬಗ್ಗೆ ಹೇಳಿದ್ದಾರೆ.",
     "te-IN": "ముందుగా Kavi గారి వాయిస్ వినండి. వాళ్ళు ఈ రోజు ఉదయం ఒంటరిగా సాంబారు చేసి అందరికీ వడ్డించడం గురించి మాట్లాడారు.",
 }
+LINES = dict(OLD_LINES)
+if LINES_FILE.exists():
+    LINES.update({k: v["line"] for k, v in json.loads(LINES_FILE.read_text(encoding="utf-8")).items()})
+
 FOLDERS = {"ta-IN": "tamil", "kn-IN": "kannada", "te-IN": "telugu"}
 
 # The voices to compare (bulbul:v3), plus the live voice if it is not already in the list.
@@ -95,7 +104,42 @@ def make(plan, round_name: str, seed: int) -> None:
     print(f"Estimated cost: Rs {spent:.2f}")
 
 
+def write_lines(only: list[str] | None = None) -> None:
+    """One host intro per language with the new rules and the same meaning, about 100 characters."""
+    from app.sarvam import SarvamClient
+    from app.script import LANGUAGE_RULES, SHOW_SCRIPTS, SOUND_RULES, _wrong_script
+
+    client = SarvamClient()
+    schema = {"type": "object", "properties": {"line": {"type": "string"}}, "required": ["line"],
+              "additionalProperties": False}
+    lines = json.loads(LINES_FILE.read_text(encoding="utf-8")) if LINES_FILE.exists() else {}
+    for lang in only or list(FOLDERS):
+        name = config.LANGUAGE_NAMES[lang]
+        system = (f"You are the host of a tiny radio show for one family. Write one host line in {name}, in "
+                  f"{SHOW_SCRIPTS.get(lang, name + ' script')}, that introduces the next voice note. "
+                  f"{LANGUAGE_RULES.get(lang, '')}\nWrite the name Kavi exactly like that, in English letters.\n\n"
+                  f"{SOUND_RULES.format(lang=name)}\n\nThe line must mean: \"{MEANING}\" "
+                  f"Add nothing else. Between 90 and 115 characters. Reply with JSON: {{\"line\": \"...\"}}.")
+        for attempt in range(2):
+            reply = client.chat([{"role": "system", "content": system}], schema, 300)
+            try:
+                line = json.loads(reply)["line"].strip()
+            except (ValueError, KeyError, TypeError):
+                continue
+            if 80 <= len(line) <= 130 and not _wrong_script(line, lang) and "Kavi" in line:
+                lines[lang] = {"line": line, "meaning": MEANING}
+                print(f"{FOLDERS[lang]}: {len(line)} chars: {line}")
+                break
+        else:
+            raise SystemExit(f"No usable {name} line after two tries: nothing saved.")
+    OUT.mkdir(parents=True, exist_ok=True)
+    LINES_FILE.write_text(json.dumps(lines, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Estimated cost: Rs {client.total_cost:.3f}")
+
+
 def main(argv: list[str]) -> None:
+    if argv and argv[0] == "lines":
+        return write_lines(argv[1:] or None)
     if not argv or argv[0] not in ("round1", "round2"):
         raise SystemExit(__doc__)
     dry = "--dry-run" in argv
