@@ -12,6 +12,7 @@ import { MeGate } from "@/components/MeGate";
 import { Phone } from "@/components/Phone";
 import { StateScreen } from "@/components/StateScreen";
 import { Button, ButtonLink, ErrorText, Field, TextLink, inputClass } from "@/components/ui";
+import { InstallApp } from "@/components/InstallApp";
 import {
   ACCOUNTS_ON, LANGUAGES, OfflineError, api, clearAccountFamily, clearToken, forgetLastAccountFamily, getListenIn, hasCountryCode, languageName, remindLink, setListenIn,
   type Me, type ShowLanguage,
@@ -293,6 +294,7 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
               {deleting ? "Deleting…" : myNotes.length > 1 ? "Delete my notes from today" : "Delete my note from today"}
             </TextLink>
           )}
+          <InstallApp linked={me.member.linked} />
           <TextLink onClick={signOut}>Sign out on this phone</TextLink>
           <TextLink onClick={() => setErase("confirm")}>Delete everything of mine</TextLink>
           <TextLink href="/welcome">About Family Radio</TextLink>

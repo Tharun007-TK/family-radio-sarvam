@@ -30,6 +30,9 @@ export const metadata: Metadata = {
   // No og:title here: then a preview uses each page's own title.
   openGraph: { type: "website", siteName: "Family Radio", description: DESCRIPTION },
   twitter: { card: "summary_large_image" },
+  // iPhone's Add to Home Screen: the coil icon, our name under it, and full-screen opening.
+  icons: { apple: "/icons/apple-touch-icon.png" },
+  appleWebApp: { title: "Family Radio" },
 };
 
 export const viewport: Viewport = {
