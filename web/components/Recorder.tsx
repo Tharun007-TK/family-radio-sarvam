@@ -36,7 +36,10 @@ function pickFormat(): { mimeType: string; extension: string } {
   return { mimeType: "", extension: "webm" }; // let the browser choose
 }
 
-export function Recorder({ onClose, onSent }: { onClose: () => void; onSent: (note: Note) => void }) {
+export function Recorder({ onClose, onSent, notice = null }: {
+  onClose: () => void; onSent: (note: Note) => void;
+  notice?: string | null; // a short welcome line above the question, straight after Create or Join
+}) {
   const [stage, setStage] = useState<Stage>({ kind: "ready" });
   const [slow, setSlow] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -200,9 +203,12 @@ export function Recorder({ onClose, onSent }: { onClose: () => void; onSent: (no
 
       <div className="relative flex flex-col gap-[14px] px-6 pt-7 md:contents">
         <div className="relative min-h-[44px] md:col-span-2 md:pt-7">{stage.kind !== "sending" && <TextLink onClick={cancel}>Cancel</TextLink>}</div>
-        <h1 className={`${heading.className} md:relative md:self-end`} style={heading.style}>
-          What made you smile today?
-        </h1>
+        <div className="flex flex-col gap-[10px] md:relative md:self-end md:gap-5">
+          {notice && <p role="status" className="text-[19px] font-semibold md:text-[22px]">{notice}</p>}
+          <h1 className={heading.className} style={heading.style}>
+            What made you smile today?
+          </h1>
+        </div>
       </div>
 
       {listening ? (

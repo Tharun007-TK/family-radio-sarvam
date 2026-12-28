@@ -8,13 +8,11 @@ import { Coil } from "@/components/Coil";
 import { Phone } from "@/components/Phone";
 import { StateScreen } from "@/components/StateScreen";
 import { COLORS, dp } from "@/lib/design";
-import { InviteBlock } from "@/components/InviteBlock";
 import { LanguageChoice } from "@/components/LanguageChoice";
 import { Button, ErrorText, Field, TextLink, Waking, inputClass } from "@/components/ui";
-import { SaveFamilyButton } from "@/components/SaveFamily";
 import {
   ACCOUNTS_ON, OfflineError, api, clearAccountFamily, recordOnNextToday, setAccountFamily, setListenIn,
-  setToken, suggestLanguage, wakeApi, type AccountFamily, type Family, type Joined, type ShowLanguage,
+  setToken, suggestLanguage, wakeApi, type AccountFamily, type Joined, type ShowLanguage,
 } from "@/lib/api";
 
 export default function CreateFamily() {
@@ -22,8 +20,6 @@ export default function CreateFamily() {
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [family, setFamily] = useState<Family | null>(null);
-  const [saved, setSaved] = useState(false); // the new family is already saved to a Google account
   // Someone signed in with Google who already has families sees them first (Prompt 7B).
   const [existing, setExisting] = useState<AccountFamily[] | null>(null);
   const [startAnyway, setStartAnyway] = useState(false);
@@ -46,7 +42,6 @@ export default function CreateFamily() {
     })().catch(() => {}); // if this fails, the form simply shows as usual
     return () => { live = false; };
   }, []);
-  const [inviting, setInviting] = useState(false);
   // Stops a second tap before the screen has had time to change.
   const sending = useRef(false);
   // One ID for this sign-up, kept across retries. If the first try did reach the server and only its
@@ -80,9 +75,11 @@ export default function CreateFamily() {
       }, setSlow);
       setToken(joined.token);
       clearAccountFamily(); // this phone now has the new family open
-      setSaved(Boolean(joined.member.linked));
       setListenIn(language);
-      setFamily(joined.family);
+      // Straight to the recorder: the first voice starts the first show. Inviting comes after the note.
+      // replace, not push: Back from Today must not reopen a form that has already made a family.
+      recordOnNextToday("Your family is ready.");
+      router.replace("/today");
     } catch (e) {
       setError(e instanceof OfflineError
         ? "We couldn't reach the radio. Check your internet, then tap Create family again."
@@ -92,8 +89,7 @@ export default function CreateFamily() {
     }
   }
 
-  if (family && inviting) return <Phone wide><InviteBlock family={family} firstTime /></Phone>;
-  if (!family && existing && !startAnyway) {
+  if (existing && !startAnyway) {
     return (
       <Phone wide>
         <StateScreen look="turmeric" title="You already have a family here."
@@ -110,23 +106,6 @@ export default function CreateFamily() {
       </Phone>
     );
   }
-  if (family) {
-    return (
-      <Phone wide>
-        <StateScreen look="kumkum" title={`${family.name} is ready.`}
-          actions={<>
-            <Button tone="white" autoFocus onClick={() => { recordOnNextToday(); router.push("/today"); }}>
-              Record your first note
-            </Button>
-            <Button tone="ink" onClick={() => setInviting(true)}>Invite family</Button>
-            {!saved && <SaveFamilyButton tone="white" />}
-          </>}>
-          <p>Start the first show with your own voice. Tell your family about your day.</p>
-        </StateScreen>
-      </Phone>
-    );
-  }
-
   // One form, two drawings: the phone screen (red header on top), and from 768 px the website screen
   // (red half on the left, form on the right).
   return (

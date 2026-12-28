@@ -140,17 +140,18 @@ export function setLastShow(id: string) {
   localStorage.setItem(LAST_SHOW_KEY, id);
 }
 
-// "Record your first note" on the ready screen opens the recorder as soon as Today loads.
-// Kept in memory only: it is used once, on the next visit to Today.
-let recordOnArrival = false;
-export function recordOnNextToday() {
-  recordOnArrival = true;
+// After Create or Join, Today opens straight on the recorder, with a short welcome line
+// ("Your family is ready."). Kept in memory only: it is used once, on the next visit to Today.
+let recordOnArrival: string | null = null;
+export function recordOnNextToday(notice: string) {
+  recordOnArrival = notice;
 }
-export function shouldRecordOnArrival(): boolean {
+/** The welcome line, or null when Today should open as usual. */
+export function shouldRecordOnArrival(): string | null {
   return recordOnArrival;
 }
 export function forgetRecordOnArrival() {
-  recordOnArrival = false;
+  recordOnArrival = null;
 }
 
 // --- errors ---

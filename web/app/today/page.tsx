@@ -76,7 +76,8 @@ function SpeakerBand({ speaker, index, mine }: { speaker: Speaker; index: number
 
 function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
   // Straight to the recorder after "Record your first note" on the ready screen.
-  const [recording, setRecording] = useState(shouldRecordOnArrival);
+  const [arrival] = useState(shouldRecordOnArrival); // "Your family is ready.", straight after Create
+  const [recording, setRecording] = useState(arrival !== null);
   useEffect(() => forgetRecordOnArrival(), []);
   const speakers = speakersOf(me);
   const iSpoke = speakers.some((s) => s.id === me.member.id);
@@ -84,7 +85,7 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
   if (recording) {
     return (
       <Phone wide>
-        <Recorder
+        <Recorder notice={arrival}
           onClose={() => setRecording(false)}
           onSent={async () => {
             setRecording(false);
