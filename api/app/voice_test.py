@@ -1,0 +1,125 @@
+"""A blind listening test for the host's voice (29 December). Not used by the app.
+
+    uv run python -m app.voice_test round1 --dry-run   # what it would make, and the cost
+    uv run python -m app.voice_test round1             # makes the clips (real Sarvam)
+    uv run python -m app.voice_test round2 ta-IN=C,D kn-IN=A,B te-IN=B,E   # the picks, at 0.8 and 0.95
+
+Every voice in a language reads the same host line. Files are named A, B, C... in a shuffled order,
+and the answers go to a separate file, so listeners are not influenced. Files go to data/voice-test/.
+"""
+
+import base64
+import json
+import random
+import sys
+from pathlib import Path
+
+from app import audio, config
+
+OUT = config.API_DIR.parent / "data" / "voice-test"
+
+# The same host line for every voice in a language: the line before Kavi's sambar note in each
+# language's review show (Tamil: the sample show), so you hear what listeners heard.
+LINES = {
+    "ta-IN": "இப்போ Kavi-கிட்ட இருந்து ஒரு voice note வந்திருக்கு. அவங்க இன்னைக்கு காலையில தனியா சாம்பார் வச்சதா சொல்லிருக்காங்க.",
+    "kn-IN": "ಮೊದಲು Kavi ಅವರ voice note ಕೇಳೋಣ. ಅವರು ಇಂದು ಬೆಳಗ್ಗೆ ತಾವು ಒಬ್ಬರೇ sambar ಮಾಡಿದ್ದರ ಬಗ್ಗೆ ಹೇಳಿದ್ದಾರೆ.",
+    "te-IN": "ముందుగా Kavi గారి వాయిస్ వినండి. వాళ్ళు ఈ రోజు ఉదయం ఒంటరిగా సాంబారు చేసి అందరికీ వడ్డించడం గురించి మాట్లాడారు.",
+}
+FOLDERS = {"ta-IN": "tamil", "kn-IN": "kannada", "te-IN": "telugu"}
+
+# The voices to compare (bulbul:v3), plus the live voice if it is not already in the list.
+CANDIDATES = {
+    "ta-IN": ["ratan", "rohan", "ishita", "ritu"],
+    "kn-IN": ["shubh", "ratan", "neha", "ishita"],
+    "te-IN": ["shubh", "ratan", "neha", "priya"],
+}
+MODEL = "bulbul:v3"
+LIMIT_RUPEES = 6.0
+
+
+def voices_for(language: str) -> list[str]:
+    live = config.VOICES[language].speaker
+    names = list(CANDIDATES[language])
+    return names if live in names else names + [live]
+
+
+def rupees(chars: int) -> float:
+    return chars / 1000 * config.PRICE_TTS_PER_1000_CHARS[MODEL]
+
+
+def plan_round1() -> list[tuple[str, str, float]]:
+    return [(lang, speaker, 0.6) for lang in LINES for speaker in voices_for(lang)]
+
+
+def plan_round2(picks: dict[str, list[str]]) -> list[tuple[str, str, float]]:
+    return [(lang, speaker, t) for lang, speakers in picks.items() for speaker in speakers for t in (0.8, 0.95)]
+
+
+def cost(plan) -> tuple[int, float]:
+    chars = sum(len(LINES[lang]) for lang, _, _ in plan)
+    return chars, rupees(chars)
+
+
+def speak(client, text: str, language: str, speaker: str, temperature: float) -> bytes:
+    response = client.text_to_speech.convert(
+        text=text, language_code=language, model=MODEL, speaker=speaker,
+        speech_sample_rate=config.SAMPLE_RATE, pace=1.0, temperature=temperature,
+    )
+    return base64.b64decode(response.audios[0])
+
+
+def make(plan, round_name: str, seed: int) -> None:
+    from sarvamai import SarvamAI
+
+    client = SarvamAI(api_subscription_key=config.sarvam_api_key())
+    answers, spent = [], 0.0
+    for lang in dict.fromkeys(lang for lang, _, _ in plan):
+        clips = [(s, t) for l, s, t in plan if l == lang]
+        random.Random(f"{seed}-{lang}").shuffle(clips)  # the letters don't follow the list order
+        folder = OUT / round_name / FOLDERS[lang]
+        folder.mkdir(parents=True, exist_ok=True)
+        for letter, (speaker, temperature) in zip("ABCDEFGHIJ", clips):
+            raw = folder / f"{letter}.raw.wav"
+            raw.write_bytes(speak(client, LINES[lang], lang, speaker, temperature))
+            spent += rupees(len(LINES[lang]))
+            # Same loudness as in the app, so a louder clip doesn't win by being louder.
+            audio.to_wav(raw, folder / f"{letter}.wav")
+            raw.unlink()
+            live = " (live voice now)" if speaker == config.VOICES[lang].speaker and MODEL == config.VOICES[lang].model else ""
+            answers.append(f"{FOLDERS[lang]}/{letter}.wav = {speaker}, {MODEL}, temperature {temperature}, pace 1.0{live}")
+            print(f"{FOLDERS[lang]}/{letter}.wav made")
+        (folder / "line.txt").write_text(LINES[lang] + "\n", encoding="utf-8")
+    (OUT / f"answers-{round_name}.txt").write_text(
+        "DON'T OPEN THIS until everyone has listened.\n\n" + "\n".join(answers) + f"\n\nEstimated cost: Rs {spent:.2f}\n",
+        encoding="utf-8")
+    print(f"Estimated cost: Rs {spent:.2f}")
+
+
+def main(argv: list[str]) -> None:
+    if not argv or argv[0] not in ("round1", "round2"):
+        raise SystemExit(__doc__)
+    dry = "--dry-run" in argv
+    if argv[0] == "round1":
+        plan, seed = plan_round1(), 1
+    else:
+        picks = {}
+        for arg in argv[1:]:
+            if "=" in arg:
+                lang, letters = arg.split("=", 1)
+                answers = (OUT / "answers-round1.txt").read_text(encoding="utf-8")
+                folder = FOLDERS[lang]
+                picks[lang] = [next(line.split("= ")[1].split(",")[0] for line in answers.splitlines()
+                                    if line.startswith(f"{folder}/{letter}.wav")) for letter in letters.split(",")]
+        plan, seed = plan_round2(picks), 2
+    chars, rs = cost(plan)
+    for lang, speaker, t in plan:
+        print(f"  {FOLDERS[lang]:8} {speaker:8} temperature {t}  {len(LINES[lang])} chars")
+    print(f"{len(plan)} clips, {chars} characters, estimated Rs {rs:.2f} (limit Rs {LIMIT_RUPEES:.2f})")
+    if rs > LIMIT_RUPEES:
+        raise SystemExit("Over the limit: nothing was made.")
+    if not dry:
+        make(plan, argv[0], seed)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
