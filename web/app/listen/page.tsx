@@ -105,7 +105,7 @@ function Player({ show }: { show: SampleShow }) {
         </div>
         {voices.length > 0 && (
           <p className="max-w-[420px] text-[18px] leading-[1.4]">
-            Sample family. Switch the host&apos;s language and notice that {joinNames(voices)} stay exactly as they are.
+            Sample family. Switch the host&apos;s language and notice that {voices.length === 1 ? `${voices[0]}'s voice stays` : `${joinNames(voices)} stay`} exactly as {voices.length === 1 ? "it is" : "they are"}.
           </p>
         )}
       </div>
