@@ -32,6 +32,7 @@ export type Me = { member: Member; family: Family; members: Member[]; notes: Not
 export type Script = {
   title: string; opening: string; closing: string;
   call_note_number: number; call_reason: string; call_member?: string;
+  call_note_id?: string; // the note the call reason came from; shows made before 28 December have none
   timeline?: TimelinePart[]; // shows made before 26 December have none
   [intro: `intro_${number}`]: string;
 };

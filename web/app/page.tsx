@@ -37,7 +37,7 @@ function PhoneHome() {
           Your family, on air.
         </h1>
         <p className="text-[18px] leading-[1.4]">
-          Everyone leaves a voice note. Tonight, hear them all in one show, in your language.
+          Everyone leaves a voice note. Tap Listen to hear them all in one show, in your language.
         </p>
         <div className="flex flex-col gap-[10px]">
           {member ? (

@@ -375,7 +375,9 @@ function partOfDay(iso: string): string {
 function CallScreen({ me, episode }: { me: Me; episode: Episode }) {
   const caller = episode.call_member as Member;
   const reason = episode.script?.call_reason;
-  const note = me.notes.find((n) => n.member_id === caller.id);
+  // The note the reason came from (not just the person's first note). Older shows don't say, so: "today".
+  const noteId = episode.script?.call_note_id;
+  const note = noteId ? me.notes.find((n) => n.id === noteId) : undefined;
   const from = note
     ? `Recorded ${partOfDay(note.created_at)}, in ${languageName(note.spoken_language)}.`
     : "Recorded today.";

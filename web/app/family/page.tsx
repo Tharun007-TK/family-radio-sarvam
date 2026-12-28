@@ -81,7 +81,9 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
 
   async function deleteMyNotes() {
     const ok = window.confirm(
-      "Delete your note from today? Its recording, its words and any show that used it will be deleted.",
+      myNotes.length > 1
+        ? `Delete all ${myNotes.length} of your notes from today? Their recordings, their words and any show that used them will be deleted.`
+        : "Delete your note from today? Its recording, its words and any show that used it will be deleted.",
     );
     if (!ok) return;
     setDeleting(true);
@@ -148,7 +150,7 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
         <div className="flex flex-col items-start">
           {myNotes.length > 0 && (
             <TextLink onClick={() => { if (!deleting) deleteMyNotes(); }}>
-              {deleting ? "Deleting…" : "Delete my note from today"}
+              {deleting ? "Deleting…" : myNotes.length > 1 ? "Delete my notes from today" : "Delete my note from today"}
             </TextLink>
           )}
           <TextLink onClick={signOut}>Sign out on this phone</TextLink>

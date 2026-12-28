@@ -70,7 +70,9 @@ def run_episode_job(store, sarvam_factory, episode_id: str) -> None:
             return
 
         call_note = notes[result.script.call_note_number - 1]
-        script = {**result.script.to_dict(), "call_member": result.call_member, "timeline": result.timeline}
+        # call_note_id: the note the call reason came from, so the Call screen can say when it was recorded.
+        script = {**result.script.to_dict(), "call_member": result.call_member, "call_note_id": call_note["id"],
+                  "timeline": result.timeline}
         store.update_episode(episode_id, {
             "status": "ready", "script": script, "audio_path": audio_path,
             "nudge_member_id": call_note["member_id"], "error": None, "failed_step": None,

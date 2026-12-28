@@ -665,3 +665,24 @@ def test_if_storage_fails_halfway_it_never_says_deleted_and_a_retry_finishes(mak
     assert not store.episodes
     assert all(arjun["member"]["id"] not in p for p in store.files) and len(store.files) == 0
     assert arjun["member"]["id"] not in store.members
+
+
+def test_the_show_names_the_note_the_call_reason_came_from(env, monkeypatch):
+    import json as _json
+    from app import fake_sarvam
+
+    plain = fake_sarvam.valid_script_reply
+
+    def last_note(messages):  # the model picks the person's second note, not their first
+        data = _json.loads(plain(messages))
+        data["call_note_number"] = len(fake_sarvam._notes_from_messages(messages))
+        return _json.dumps(data, ensure_ascii=False)
+
+    monkeypatch.setattr(fake_sarvam, "valid_script_reply", last_note)
+    meera = new_family(env.client)
+    send_note(env, meera["token"])
+    second = send_note(env, meera["token"]).json()
+    started = make_show(env, meera["token"]).json()
+    show = env.client.get(f"/episodes/{started['id']}", headers=auth(meera["token"])).json()
+    assert show["status"] == "ready" and show["script"]["call_note_number"] == 2
+    assert show["script"]["call_note_id"] == second["id"]
