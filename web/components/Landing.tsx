@@ -72,10 +72,6 @@ function Opening() {
         <SiteNav button={false} />
       </div>
       <div className="relative overflow-hidden md:min-h-[max(560px,calc(100dvh-80px))]">
-      {/* Laptop: the dial (or, with no sample yet, the coil) on the right, cropped by the edges. */}
-      <div className="absolute inset-0 hidden md:block" aria-hidden={player ? undefined : true}>
-        {player ? <PlayerDial variant="laptop" /> : <SiteCoil color={COLORS.kumkum} right={-345} top={-190} size={1000} />}
-      </div>
 
       <div className="relative flex flex-col items-start gap-5 px-6 pt-12 md:max-w-[calc(600*var(--lp)+5%)] md:gap-4 md:px-[5%] md:pb-12 md:pt-[calc(40*var(--lp))]">
         <h1 className="text-[clamp(48px,15vw,64px)] font-semibold leading-[0.92] tracking-[-0.045em] md:text-[clamp(56px,calc(124*var(--lp)),140px)] md:leading-[0.88]">
@@ -109,6 +105,11 @@ function Opening() {
         {player && <p className="hidden text-[19px] font-semibold md:block" aria-live="polite">{who}</p>}
       </div>
 
+      {/* Laptop: the dial (or, with no sample yet, the coil) on the right, cropped by the edges. After the words in the
+          page, so the keyboard reaches Start your family first. */}
+      <div className="pointer-events-none absolute inset-0 hidden md:block [&>*]:pointer-events-auto" aria-hidden={player ? undefined : true}>
+        {player ? <PlayerDial variant="laptop" /> : <SiteCoil color={COLORS.kumkum} right={-345} top={-190} size={1000} />}
+      </div>
       {/* Phone: the dial under the buttons, its lower half cropped by the section's edge. */}
       <div className="screen-column md:hidden">
         <div ref={phonePicture} className="relative" style={{ height: player ? dp(600) : dp(380) }}>

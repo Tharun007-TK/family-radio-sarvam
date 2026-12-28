@@ -6,9 +6,9 @@ import { PhoneIcon } from "@/components/ui";
 
 function Step({ title, text, bg, children }: { title: string; text: string; bg: string; children: ReactNode }) {
   return (
-    <li className={`on-dark grid grid-cols-[1fr_auto] items-center gap-x-5 gap-y-4 px-6 py-7 text-white md:grid-cols-1 md:content-between md:gap-8 md:px-[5vw] md:py-10 ${bg}`}>
+    <li className={`on-dark grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-4 px-6 py-7 text-white md:grid-cols-1 md:content-between md:gap-8 md:px-[5vw] md:py-10 ${bg}`}>
       <div className="flex flex-col gap-3 md:order-2">
-        <h3 className="text-[52px] font-semibold leading-[0.88] tracking-[-0.04em] md:text-[64px]">{title}</h3>
+        <h3 className="text-[clamp(40px,13vw,52px)] font-semibold leading-[0.88] tracking-[-0.04em] md:text-[64px]">{title}</h3>
         <p className="text-[18px] leading-[1.4] md:text-[20px]">{text}</p>
       </div>
       <div aria-hidden="true" className="flex w-[124px] justify-center md:order-1 md:h-[150px] md:w-auto md:items-center md:justify-start">
