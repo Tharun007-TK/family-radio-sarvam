@@ -97,7 +97,8 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
   const myNotes = me.notes.filter((n) => n.member_id === me.member.id);
   const heading = wideTitle(52, 0.95);
 
-  if (inviting) return <InviteBlock family={me.family} />;
+  // Leaving the invite screen loads the family again, so a replaced code shows everywhere.
+  if (inviting) return <InviteBlock family={me.family} canReplace={me.family.creator_id === me.member.id} />;
   if (editing) {
     return <EditDetails me={me} done={async (saved) => { if (saved) await reload(); setEditing(false); }} />;
   }

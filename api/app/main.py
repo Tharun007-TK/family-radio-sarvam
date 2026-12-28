@@ -326,6 +326,25 @@ def rename_family(body: FamilyName, request: Request, member: dict = Depends(cur
     return {"family": {**public_family(family), "creator_id": creator}}
 
 
+@router.post("/family/invite-code")
+def replace_invite_code(request: Request, member: dict = Depends(current_member)) -> dict:
+    """A new invite code. The old link and QR code stop working at once; everyone already in the
+    family stays in. Only the person who started the family can do this."""
+    store = get_store(request)
+    members = store.list_members(member["family_id"])
+    creator = family_creator_id(members)
+    if member["id"] != creator:
+        raise HTTPException(403, "Only the person who started the family can make a new invite code.")
+    for _ in range(5):  # 31^10 codes, so a clash is very unlikely; never reuse another family's code
+        code = new_invite_code()
+        if store.get_family_by_invite(code) is None:
+            break
+    else:
+        raise HTTPException(503, "We couldn't make a new code just now. Please try again.")
+    family = store.update_family(member["family_id"], {"invite_code": code})
+    return {"family": {**public_family(family), "creator_id": creator}}
+
+
 @router.delete("/me", status_code=204)
 def delete_me(request: Request, member: dict = Depends(current_member)) -> Response:
     """Delete everything of mine. Answers 204 only when nothing of this member is left."""
