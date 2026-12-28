@@ -4,7 +4,7 @@ import pytest
 
 from app import config
 from app.fake_sarvam import FakeSarvam
-from app.script import SHOW_SCRIPTS, FALLBACK_TITLE, NoteForScript, ScriptError, build_messages, build_schema, parse_script, write_script
+from app.script import CALL_LINES, SHOW_SCRIPTS, FALLBACK_TITLE, NoteForScript, ScriptError, build_messages, build_schema, parse_script, write_script
 
 NOTES = [
     NoteForScript("Paati", "இன்னைக்கு மாவடு ஊறுகாய் போட்டேன். முட்டி கொஞ்சம் வலிக்குது."),
@@ -336,11 +336,42 @@ def test_a_new_language_has_the_shubh_voice(language):
 
 @pytest.mark.parametrize("language", ["ta-IN", "hi-IN", "te-IN", "kn-IN", "ml-IN"])
 def test_names_stay_in_the_letters_they_were_typed_in(language):
-    # 28 December, real Hindi run: the host wrote Kiran as किरण, so the closing never matched the
-    # typed name and all three tries failed. Each Indian-language prompt now says to keep names as
-    # typed and shows a call example with <name> inside that language's sentence.
+    # 28 December, real Hindi run: the host wrote Kiran as किरण, so the closing never matched the typed name.
     system = build_messages(NOTES, language, with_schema=True)[0]["content"]
     assert "exactly as they are typed in the notes" in system
-    language_part = system.split("Rules:")[0]
-    example = next(line for line in language_part.split(". ") if "<name>" in line)
-    assert SHOW_SCRIPTS[language].search(example)  # the call example is in that language's script
+
+
+# The app writes the call sentence for Hindi, Telugu, Kannada and Malayalam (28 December). A real Telugu
+# run wrote the name in Telugu letters on every try, and a wrong name in those letters cannot be detected.
+# Writing the sentence in code means it always names the right person and never fails a good show.
+
+@pytest.mark.parametrize("language", ["hi-IN", "te-IN", "kn-IN", "ml-IN"])
+def test_the_app_adds_the_call_sentence_with_the_typed_name(language):
+    script = parse_script(good(closing="आज का शो यहीं खत्म।", call_note_number=2), NAMES, language)
+    assert script.closing.startswith("आज का शो यहीं खत्म। ")
+    assert script.closing.endswith(CALL_LINES[language].format(name="Arjun"))
+
+
+@pytest.mark.parametrize("language", ["hi-IN", "te-IN", "kn-IN", "ml-IN"])
+def test_a_closing_in_the_show_script_without_a_name_is_kept(language):
+    # This reply failed all three real tries before: the name was written in the show's own letters.
+    assert parse_script(good(closing="ఈరోజు షో ఇంతే.", call_note_number=1), NAMES, language).call_note_number == 1
+
+
+@pytest.mark.parametrize("language", ["hi-IN", "te-IN", "kn-IN", "ml-IN"])
+def test_a_closing_that_names_someone_else_is_retried(language):
+    with pytest.raises(ScriptError, match="names someone other than"):
+        parse_script(good(closing="Meera, see you tomorrow.", call_note_number=1), NAMES, language)
+
+
+@pytest.mark.parametrize("language", ["hi-IN", "te-IN", "kn-IN", "ml-IN"])
+def test_the_prompt_asks_for_a_closing_without_a_call(language):
+    system = build_messages(NOTES, language, with_schema=True)[0]["content"]
+    closing_line = next(line for line in system.splitlines() if line.startswith("- closing:"))
+    assert "Do not suggest a call" in closing_line
+
+
+@pytest.mark.parametrize("language", ["ta-IN", "en-IN"])
+def test_tamil_and_english_closings_still_name_the_person_themselves(language):
+    with pytest.raises(ScriptError, match="does not mention"):
+        parse_script(good(closing="That's the show."), NAMES, language)

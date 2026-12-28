@@ -87,19 +87,23 @@ TAMIL_RULES = (
 LANGUAGE_RULES = {
     "ta-IN": TAMIL_RULES,
     "en-IN": "Use simple, warm, everyday Indian English.",
-    # The same idea as Tamil: how a family talks at home, not the formal written language. Each has a
-    # call example with <name> left in English letters: without one, a real Hindi run wrote the
-    # names in Devanagari, so the closing never matched the typed name (28 December).
+    # The same idea as Tamil: how a family talks at home, not the formal written language.
     **{code: (
         f"Write in simple, spoken, everyday {name}, the way a family talks at home, never formal or "
-        "literary. Everyday English words that families use, like office or phone, can stay in English. "
-        f"To suggest a call, say it in {name}, like: {example}"
-    ) for code, name, example in (
-        ("hi-IN", "Hindi", "आज रात कोई <name> को एक call कर लो।"),
-        ("te-IN", "Telugu", "ఈరోజు రాత్రి ఎవరైనా <name>-కి ఒక call చేయండి."),
-        ("kn-IN", "Kannada", "ಇವತ್ತು ರಾತ್ರಿ ಯಾರಾದರೂ <name>-ಗೆ ಒಂದು call ಮಾಡಿ."),
-        ("ml-IN", "Malayalam", "ഇന്ന് രാത്രി ആരെങ്കിലും <name>-നെ ഒന്ന് call ചെയ്യൂ."),
-    )},
+        "literary. Everyday English words that families use, like office or phone, can stay in English."
+    ) for code, name in (("hi-IN", "Hindi"), ("te-IN", "Telugu"), ("kn-IN", "Kannada"), ("ml-IN", "Malayalam"))},
+}
+
+
+# For these languages the app writes the call sentence itself, with the name as it was typed. In real
+# runs on 28 December the model wrote names in the show's own letters (Kiran as కిరణ్), so a check for
+# the typed name failed good shows, and a wrong name in those letters cannot be detected. A fixed
+# sentence always names the person from call_note_number. Needs a native speaker's check.
+CALL_LINES = {
+    "hi-IN": "आज रात कोई {name} को एक call कर लो।",
+    "te-IN": "ఈరోజు రాత్రి ఎవరైనా {name}-కి ఒక call చేయండి.",
+    "kn-IN": "ಇವತ್ತು ರಾತ್ರಿ ಯಾರಾದರೂ {name}-ಗೆ ಒಂದು call ಮಾಡಿ.",
+    "ml-IN": "ഇന്ന് രാത്രി ആരെങ്കിലും {name}-നെ ഒന്ന് call ചെയ്യൂ.",
 }
 
 
@@ -126,6 +130,12 @@ def build_schema(note_count: int) -> dict:
 def build_messages(notes: list[NoteForScript], language: str, with_schema: bool) -> list[dict]:
     lang = config.LANGUAGE_NAMES[language]
     n = len(notes)
+    if language in CALL_LINES:
+        closing_rule = ("- closing: one or two short sentences that end the show warmly. Do not suggest a call and "
+                        "do not name anyone in it: the app adds the call suggestion right after it.")
+    else:
+        closing_rule = ("- closing: one or two short sentences that end the show and gently suggest that someone in "
+                        "the family calls the person from call_note_number tonight, and why. Suggest only that one person.")
     intro_fields = ", ".join(f"intro_{i}" for i in range(1, n + 1))
     system = f"""You are the host of a tiny radio show for one family. Family members left short voice notes today. You write the host's lines that play between their real recordings. Each recording plays in full, in that person's own voice, right after its intro.
 
@@ -145,7 +155,7 @@ Fields to write:
 - title: in {lang}, one short headline sentence about today, built only from what the notes say, with the speaker's real name.
 - opening: one or two short sentences that welcome the family to today's show.
 - {intro_fields}: intro_1 introduces note 1, intro_2 introduces note 2, and so on. Each is one or two short sentences that say whose voice comes next and hint at what they talk about. Do not retell the whole note.
-- closing: one or two short sentences that end the show and gently suggest that someone in the family calls the person from call_note_number tonight, and why. Suggest only that one person.
+{closing_rule}
 - call_note_number: the number of the note whose speaker would most enjoy or need a call tonight, for example because of good news, a big day, or feeling unwell or lonely.
 - call_reason: in {lang}, one sentence of at most 15 words, in the first person: a faithful summary or translation of something that person actually said in that note. Keep the main person and fact. Keep the people and facts they mentioned in it, and add nothing: do not invent or exaggerate anything."""
     if not with_schema:
@@ -267,16 +277,24 @@ def parse_script(reply: str, names: list[str], language: str) -> Script:
     if isinstance(number, bool) or not isinstance(number, int) or not 1 <= number <= note_count:
         raise ScriptError(f"call_note_number must be a note from 1 to {note_count}, got {number!r}")
 
-    # The closing must name the person we suggest calling, so it never names someone else.
     call_name = names[number - 1]
-    if call_name.casefold() not in data["closing"].casefold():
+    closing = data["closing"]
+    if language in CALL_LINES:
+        # The app writes the call sentence. The model's closing may name nobody else, so the show never
+        # points at two different people.
+        others = [name for name in names if name != call_name and name.casefold() in closing.casefold()]
+        if others:
+            raise ScriptError(f"closing names someone other than {call_name}, the person to call")
+        closing = f"{closing} {CALL_LINES[language].format(name=call_name)}"
+    elif call_name.casefold() not in closing.casefold():
+        # The closing must name the person we suggest calling, so it never names someone else.
         raise ScriptError(f"closing does not mention {call_name}, the person to call")
 
     return Script(
         title=_clean_title(data.get("title"), language),
         opening=data["opening"],
         intros=[data[f"intro_{i}"] for i in range(1, note_count + 1)],
-        closing=data["closing"],
+        closing=closing,
         call_note_number=number,
         call_reason=_clean_reason(data.get("call_reason"), language),
     )
