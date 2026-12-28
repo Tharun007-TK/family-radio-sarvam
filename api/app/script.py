@@ -80,12 +80,20 @@ class Script:
 TAMIL_RULES = (
     "Write in spoken Tamil (பேச்சுத் தமிழ்), the way a family talks at home. "
     "Never use formal written Tamil (செந்தமிழ்). For example, write இன்னைக்கு not இன்று, "
-    "இருக்கு not இருக்கிறது, சொல்றாங்க not சொல்கிறார்கள். Everyday English words that "
-    "families use, like office or phone, can stay in English. To suggest a call, say it in "
+    "இருக்கு not இருக்கிறது, சொல்றாங்க not சொல்கிறார்கள். To suggest a call, say it in "
     "Tamil, like: யாராவது இன்னைக்கு <name>-க்கு ஒரு call பண்ணுங்க. "
     "Never guess anyone's gender: use the respectful form for everyone, like சொல்லிருக்காங்க, "
     "போயிருக்காங்க, பண்ணிருக்காங்க, not சொல்லிருக்காரு or சொல்லிருக்கா."
 )
+# How every show should sound, in every language (29 December: native speakers said the host sounded
+# robotic, most of all in Kannada, then Telugu and Tamil).
+SOUND_RULES = """How it should sound:
+- Talk like a relative at home telling the family what everyone said today: not a news reader, and not a translation from English. Use the words people really say at home.
+- Short sentences of different lengths. Use commas where a person would pause, and a few exclamation marks where they fit, never on every line.
+- At most one natural reaction per intro, in {lang}, the kind a relative would make (surprise, delight or warmth). Many intros need none.
+- Keep everyday English words that families use, like show, voice note, phone, office or call, in English letters.
+- No stock greeting or farewell translated from another language, like "welcome to today's show" or "that's all for today". Start and end the way a relative would."""
+
 LANGUAGE_RULES = {
     "ta-IN": TAMIL_RULES,
     "en-IN": "Use simple, warm, everyday Indian English.",
@@ -93,7 +101,7 @@ LANGUAGE_RULES = {
     # respectful forms that don't mark gender (Prompt 7A). The examples need a native speaker's check.
     **{code: (
         f"Write in simple, spoken, everyday {name}, the way a family talks at home, never formal or "
-        "literary. Everyday English words that families use, like office or phone, can stay in English. "
+        "literary. "
         f"Never guess anyone's gender: use the respectful form for everyone, like {example}."
     ) for code, name, example in (
         ("hi-IN", "Hindi", "उन्होंने बताया or उन्होंने कहा, not वो बोला or वो बोली"),
@@ -140,7 +148,7 @@ def build_messages(notes: list[NoteForScript], language: str, with_schema: bool)
     lang = config.LANGUAGE_NAMES[language]
     n = len(notes)
     if language in CALL_LINES:
-        closing_rule = ("- closing: one or two short sentences that end the show warmly. Do not suggest a call and "
+        closing_rule = ("- closing: one or two short sentences that end the show warmly, the way a relative would. Do not suggest a call and "
                         "do not name anyone in it: the app adds the call suggestion right after it.")
     else:
         closing_rule = ("- closing: one or two short sentences that end the show and gently suggest that someone in "
@@ -161,9 +169,11 @@ Rules:
 - The whole family hears the same show, so speak to everyone together. In English that is "Someone give <name> a call tonight", never "Call your <name>", where <name> is the person from call_note_number. Never put "your" before a family member's name.
 - Warm, simple and spoken. No headings, lists, emoji, stage directions or sound effects.
 
+{SOUND_RULES.format(lang=lang)}
+
 Fields to write:
 - title: in {lang}, one short headline sentence about today, built only from what the notes say, with the speaker's real name.
-- opening: one or two short sentences that welcome the family to today's show.
+- opening: one or two short sentences that start today's show warmly, the way a relative would, with what is in it today.
 - {intro_fields}: intro_1 introduces note 1, intro_2 introduces note 2, and so on. Each is one or two short sentences that say whose voice comes next and hint at what they talk about. Do not retell the whole note.
 {closing_rule}
 - call_note_number: the number of the note whose speaker would most enjoy or need a call tonight, for example because of good news, a big day, or feeling unwell or lonely.

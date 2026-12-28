@@ -396,3 +396,24 @@ def test_the_app_written_call_sentence_has_no_gendered_word(language):
     sentence = CALL_LINES[language]
     for gendered in ("उसे", "उसको", "उन्हें", "అతని", "ఆమె", "ಅವನಿಗೆ", "ಅವಳಿಗೆ", "അവന്", "അവൾക്ക്"):
         assert gendered not in sentence
+
+
+# --- How the host should sound (29 December): native speakers said the host sounds robotic ---
+
+ALL_LANGUAGES = ["ta-IN", "en-IN", "hi-IN", "te-IN", "kn-IN", "ml-IN"]
+
+
+@pytest.mark.parametrize("language", ALL_LANGUAGES)
+def test_every_language_asks_for_a_relative_talking_at_home(language):
+    system = build_messages(NOTES, language, with_schema=True)[0]["content"]
+    assert "a relative at home" in system and "not a news reader" in system and "not a translation" in system
+    assert "Short sentences of different lengths" in system and "a few exclamation marks" in system
+    assert "At most one" in system and "reaction" in system
+    assert "in English letters" in system
+    assert "no stock greeting or farewell" in system.lower()
+
+
+@pytest.mark.parametrize("language", ALL_LANGUAGES)
+def test_the_opening_no_longer_asks_for_a_welcome_to_the_show(language):
+    system = build_messages(NOTES, language, with_schema=True)[0]["content"]
+    assert "welcome the family to today's show" not in system
