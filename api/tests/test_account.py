@@ -21,7 +21,8 @@ def test_i_can_edit_my_name_language_and_phone(env):
     family = new_family(env.client)
     r = edit_me(env, family["token"])
     assert r.status_code == 200, r.text
-    assert r.json()["member"] == {**r.json()["member"], **MINE}
+    # The number is saved in full international form (Prompt 7A).
+    assert r.json()["member"] == {**r.json()["member"], **MINE, "phone": "+919876543210"}
     me = env.client.get("/me", headers=auth(family["token"])).json()
     assert me["member"]["name"] == "Meera K" and me["member"]["language"] == "hi-IN"
 

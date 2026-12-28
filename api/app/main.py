@@ -28,7 +28,22 @@ log = logging.getLogger("family_radio.api")
 router = APIRouter()
 
 LANGUAGE_MESSAGE = "Please choose one of the show languages."
-PHONE_PATTERN = re.compile(r"^\+?[0-9][0-9 -]{5,18}$")
+# Full international form: + then the country code and number, 8 to 15 digits (E.164), no leading 0.
+INTERNATIONAL_PHONE = re.compile(r"^\+[1-9][0-9]{7,14}$")
+
+
+def clean_phone(value: str | None) -> str | None:
+    """"+91 98765 43210" becomes "+919876543210". Empty means no number. A number without a country
+    code is refused: we never guess the country."""
+    value = (value or "").strip()
+    if not value:
+        return None
+    compact = re.sub(r"[\s().-]", "", value)
+    if not compact.startswith("+"):
+        raise ValueError("Please add the country code, like +91.")
+    if not INTERNATIONAL_PHONE.match(compact):
+        raise ValueError("That phone number doesn't look right. Check the country code and the number.")
+    return compact
 
 
 # --- request bodies ---
@@ -55,13 +70,36 @@ class MemberDetails(BaseModel):
 
     @field_validator("phone")
     @classmethod
-    def clean_phone(cls, value: str | None) -> str | None:
+    def check_phone(cls, value: str | None) -> str | None:
+        return clean_phone(value)
+
+
+class MemberEdit(BaseModel):
+    """PATCH /me: only the fields that are sent change. So changing your language never touches an
+    older number saved without a country code; that number changes only when its owner confirms it."""
+    name: str | None = Field(default=None, max_length=40)
+    language: str | None = None
+    phone: str | None = Field(default=None, max_length=24)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str | None) -> str:
         value = (value or "").strip()
         if not value:
-            return None
-        if not PHONE_PATTERN.match(value):
-            raise ValueError("That phone number doesn't look right. Use digits, and + for the country code.")
+            raise ValueError("Please tell us your name.")
         return value
+
+    @field_validator("language")
+    @classmethod
+    def known_language(cls, value: str | None) -> str:
+        if value not in config.VOICES:
+            raise ValueError(LANGUAGE_MESSAGE)
+        return value
+
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, value: str | None) -> str | None:
+        return clean_phone(value)
 
 
 class NewFamily(MemberDetails):
@@ -307,11 +345,12 @@ def me(request: Request, member: dict = Depends(current_member)) -> dict:
 
 
 @router.patch("/me")
-def edit_me(body: MemberDetails, request: Request, member: dict = Depends(current_member)) -> dict:
-    """My own name, listening language and phone number (empty removes it). There is no member id
-    in the request: this can only ever change the person asking. Past shows keep the name they had."""
-    updated = get_store(request).update_member(
-        member["id"], {"name": body.name, "language": body.language, "phone": body.phone})
+def edit_me(body: MemberEdit, request: Request, member: dict = Depends(current_member)) -> dict:
+    """My own name, listening language or phone number (empty removes it): only the fields sent.
+    There is no member id in the request: this can only ever change the person asking.
+    Past shows keep the name they had."""
+    fields = {key: getattr(body, key) for key in body.model_fields_set & {"name", "language", "phone"}}
+    updated = get_store(request).update_member(member["id"], fields) if fields else member
     return {"member": public_member(updated)}
 
 
