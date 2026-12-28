@@ -75,3 +75,59 @@ def test_join_refuses_parts_in_the_wrong_format(make_audio, tmp_path):
     wrong = make_audio("wrong.wav", seconds=1)  # 48 kHz, never converted
     with pytest.raises(ValueError, match="24 kHz"):
         audio.join_to_mp3([wrong], tmp_path / "show.mp3")
+
+
+# --- Balancing host and family (29 December): the notes were about 4 dB quieter than the host ---
+
+import math
+from array import array
+
+
+def samples(wav_path):
+    with wave.open(str(wav_path), "rb") as w:
+        return array("h", w.readframes(w.getnframes()))
+
+
+def rms_db(wav_path):
+    s = samples(wav_path)
+    return 20 * math.log10(math.sqrt(sum(x * x for x in s) / len(s)) / 32768)
+
+
+def peak_db(wav_path):
+    return 20 * math.log10(max(abs(x) for x in samples(wav_path)) / 32768)
+
+
+def tone(make_audio, tmp_path, name, volume_db):
+    """A 24 kHz test tone at a chosen level."""
+    out = tmp_path / f"{name}.wav"
+    audio._run_ffmpeg(["-i", str(make_audio(f"{name}.src.wav", seconds=2)), "-af", f"volume={volume_db}dB",
+                       "-ac", "1", "-ar", "24000", "-sample_fmt", "s16", str(out)], timeout=30)
+    return out
+
+
+def test_host_lines_come_down_2_db_and_keep_their_length(make_audio, tmp_path):
+    host = tone(make_audio, tmp_path, "host", -6)
+    out = audio.balance(host, tmp_path / "host_b.wav", "host")
+    assert rms_db(out) - rms_db(host) == pytest.approx(-2.0, abs=0.1)
+    assert audio.duration(out) == pytest.approx(audio.duration(host), abs=0.01)
+
+
+def test_notes_go_up_2_db_and_keep_their_length(make_audio, tmp_path):
+    note = tone(make_audio, tmp_path, "note", -12)  # quiet enough that the limiter never acts
+    out = audio.balance(note, tmp_path / "note_b.wav", "note")
+    assert rms_db(out) - rms_db(note) == pytest.approx(2.0, abs=0.1)
+    assert audio.duration(out) == pytest.approx(audio.duration(note), abs=0.01)
+
+
+def test_a_loud_note_is_held_under_the_peak_limit_and_never_clips(make_audio, tmp_path):
+    note = tone(make_audio, tmp_path, "loud", 0)  # already at full scale: +2 dB would clip
+    out = audio.balance(note, tmp_path / "loud_b.wav", "note")
+    assert peak_db(out) <= audio.PEAK_LIMIT_DB + 0.1
+    assert max(abs(x) for x in samples(out)) < 32767
+
+
+def test_balancing_writes_a_copy_and_never_changes_the_stored_note(make_audio, tmp_path):
+    note = tone(make_audio, tmp_path, "kept", -12)
+    before = note.read_bytes()
+    audio.balance(note, tmp_path / "kept_b.wav", "note")
+    assert note.read_bytes() == before

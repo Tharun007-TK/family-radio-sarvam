@@ -63,6 +63,31 @@ def to_wav(source: Path, target: Path) -> Path:
     return target
 
 
+# Host and family at the same loudness (29 December). to_wav aims everything at -16 LUFS, but a phone
+# recording with sharp peaks can't get there, so notes ended up about 4 dB quieter than the host.
+# Each part gets a fixed gain instead: the host comes down 2 dB, the notes go up 2 dB. A gentle limiter
+# then holds back only a note's highest peaks, so nothing clips; a fixed gain never pumps.
+HOST_GAIN_DB = -2.0
+NOTE_GAIN_DB = 2.0
+PEAK_LIMIT_DB = -1.5
+# 5 ms attack, 80 ms release, no make-up gain, and its 5 ms look-ahead taken back out (latency=1),
+# so the part keeps its exact length and the timeline stays right.
+_LIMITER = f"alimiter=limit={10 ** (PEAK_LIMIT_DB / 20):.4f}:attack=5:release=80:level=disabled:latency=1"
+
+
+def balance(source: Path, target: Path, kind: str) -> Path:
+    """A copy of one show part at its show loudness. kind is "host" or "note". The source is not changed."""
+    gain = HOST_GAIN_DB if kind == "host" else NOTE_GAIN_DB
+    # The gain is applied in floating point, so a peak pushed over the limit is still there for the
+    # limiter to bring back down, instead of being clipped first.
+    chain = f"volume={gain}dB" if kind == "host" else f"aformat=sample_fmts=flt,volume={gain}dB,{_LIMITER}"
+    result = _run_ffmpeg(["-i", str(source), "-af", chain, "-ac", "1", "-ar", str(config.SAMPLE_RATE),
+                          "-sample_fmt", "s16", str(target)], timeout=CONVERT_TIMEOUT)
+    if result.returncode != 0 or not target.exists():
+        raise RuntimeError(f"Could not balance {source.name}: {result.stderr.strip()}")
+    return target
+
+
 def duration(wav_path: Path) -> float:
     """Length of a WAV file in seconds."""
     try:

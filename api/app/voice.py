@@ -43,10 +43,12 @@ def record_show(client, script: Script, note_wavs: list[Path], note_names: list[
     note_number = 0
     for i, (kind, item) in enumerate(show_order(script, note_wavs)):
         if kind == "host":
-            part = speak_line(client, item, language, workdir / f"{language}_host_{i:02d}.wav")
+            spoken = speak_line(client, item, language, workdir / f"{language}_host_{i:02d}.wav")
+            part = audio.balance(spoken, workdir / f"{language}_host_{i:02d}_show.wav", "host")
             entry = {"kind": "host"}
         else:
-            part = Path(item)
+            # A copy at show loudness; the stored note itself is never changed.
+            part = audio.balance(Path(item), workdir / f"{language}_note_{i:02d}_show.wav", "note")
             entry = {"kind": "note", "name": note_names[note_number]}
             note_number += 1
         end = start + audio.duration(part)
