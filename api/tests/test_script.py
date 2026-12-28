@@ -133,7 +133,7 @@ def test_closing_must_name_the_person_to_call():
 
 
 def test_prompt_uses_no_example_family_names():
-    family = [NoteForScript("Denesh", "Going home today."), NoteForScript("Swetha", "Bus booked.")]
+    family = [NoteForScript("Kiran", "The garden has new flowers."), NoteForScript("Selvi", "I found a book at the library.")]  # invented
     system = build_messages(family, "en-IN", with_schema=True)[0]["content"]
     for example_name in ("Paati", "Arjun", "Meera", "Appa"):
         assert example_name not in system
