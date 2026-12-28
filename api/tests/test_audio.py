@@ -33,6 +33,29 @@ def test_recording_that_is_too_long_is_refused(make_audio, tmp_path):
         audio.check_note_length(wav)
 
 
+def test_a_long_recording_is_only_converted_up_to_31_seconds_then_refused(make_audio, tmp_path):
+    # A small file can hold hours of audio. Converting all of it would tie up the free server.
+    wav = audio.to_wav(make_audio("two-minutes.wav", seconds=120), tmp_path / "converted.wav")
+    assert audio.duration(wav) <= audio.CONVERT_SECONDS + 0.05
+    with pytest.raises(audio.AudioError, match="over 30 seconds"):
+        audio.check_note_length(wav)
+
+
+def test_conversion_has_a_time_limit_and_a_kind_error(monkeypatch, tmp_path):
+    seen = {}
+
+    def too_slow(args, **kwargs):
+        seen.update(kwargs)
+        raise audio.subprocess.TimeoutExpired(args, kwargs.get("timeout"))
+
+    monkeypatch.setattr(audio.subprocess, "run", too_slow)
+    source = tmp_path / "note.webm"
+    source.write_bytes(b"x")
+    with pytest.raises(audio.AudioError, match="couldn't read this recording"):
+        audio.to_wav(source, tmp_path / "out.wav")
+    assert 0 < seen["timeout"] <= 60
+
+
 def test_recording_of_29_seconds_is_fine(make_audio, tmp_path):
     wav = audio.to_wav(make_audio("ok.webm", seconds=29), tmp_path / "ok.wav")
     assert audio.check_note_length(wav) == pytest.approx(29, abs=0.1)
