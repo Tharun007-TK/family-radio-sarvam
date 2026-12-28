@@ -81,6 +81,7 @@ starts at midnight in India.
 
 1. Create a project at [supabase.com](https://supabase.com) (free plan; region Mumbai is closest).
 2. **SQL Editor** > **New query**: paste all of `supabase/migrations/0001_init.sql` and press **Run**.
+   Then do the same with `0002_episode_progress.sql`.
    This makes the tables and the private `audio` bucket. Row level security is on with no policies,
    so the public key can read nothing.
 3. **Project Settings** > **API Keys**: copy the **secret** key (`sb_secret_...`, or the legacy

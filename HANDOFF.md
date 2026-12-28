@@ -1,7 +1,7 @@
 # Handoff
 
-State of Family Radio, checked on 26 December 2026. Phases 1 and 2 are done. Phase 3 is built and
-deployed but not yet tried on real phones. Phase 4 has not started.
+State of Family Radio on 28 December 2026. Phases 1 to 4 are built and live. Phase 5 (finish and submit)
+is in progress: the fixes from the audit and the README are done; the final check is due on 29 December.
 
 ## Live links
 - Web app (Vercel): https://familyradio.vercel.app
@@ -9,67 +9,52 @@ deployed but not yet tried on real phones. Phase 4 has not started.
 - Repository (public): https://github.com/Tharun007-TK/family-radio-sarvam
 - Database and audio: Supabase. Tables `families`, `members`, `notes`, `episodes`, `sarvam_costs`,
   with row level security and no policies (only the API's secret key can read them). One private
-  bucket `audio`. Migration in `supabase/migrations/`.
+  bucket `audio`. Migrations `0001` and `0002` in `supabase/migrations/`.
 
 The free Render server sleeps when idle. The first request after a quiet spell takes up to a minute;
 the web app shows a "waking up" message and retries for 90 seconds.
 
-## What works (checked)
-- **Tests:** 73 pass with the fake Sarvam client (`uv run pytest`, run on 26 Dec). They spend no credits.
-- **Live, two phone-sized browser windows on 26 Dec**, real Sarvam, with two recordings from the
-  git-ignored `data/` folder used as the microphone:
-  - create a family; the WhatsApp invite link is correct
-  - join from the invite link, which greets you with the family's name
-  - record and send a note in each window (auto stop at 29 s, shows "29 seconds, Tamil")
-  - make a Tamil show (script in spoken Tamil, 95 s MP3 from a signed link) that plays
-  - the second window gets the same show file, so the second listen costs nothing
-  - "Call now" has the right `tel:` link for the person suggested; the card is hidden for that
-    person themselves
-  - send with the network off: "No signal. Your note is safe." The note sends by itself once
-    the network is back
-  - the test family and its audio were deleted afterwards
-- **Earlier checks against a local fake API:** microphone refused screen, Family page, deleting a note,
-  and the waking message when the API is down.
-- **Live site build:** points at the Render API (not localhost), and every page returns 200.
-- **API allows the web app:** a CORS preflight from https://familyradio.vercel.app is allowed.
-- **No secrets or audio in Git:** no `.env`, audio or `data/` files are tracked now or in any commit.
+## Passed (checked)
+- **Tests:** 145 pass with the fake Sarvam client (28 Dec). Web: lint, type check and production build pass.
+- **Live full flow, 28 Dec, with a brand-new family and real Sarvam** (before the last fixes below):
+  create, record a Tamil note, a Tamil show (Tamil title, thinking off, first try) and an English show
+  (English title and reason, first try); a second member sees "Who to call" and the Call screen.
+  The test family, its note, audio and both shows were deleted afterwards.
+- **Call reason:** six script-only runs (3 Tamil, 3 English): 6 of 6 usable, 53 to 107 characters.
+  At 360 x 640 the Call button stays on screen even with a 141-character Tamil reason (checked with
+  invented data on the web app).
+- **Delete everything of mine:** tests for one member leaving while others stay, the last member
+  leaving, a show being made at that moment, and storage failing halfway (never says "deleted" while
+  something is left; a retry finishes). Live: a new family with no notes was deleted (204), then its
+  token was refused (401).
+- **Access between families:** another family gets 404 or 401 on the live API (audit, 28 Dec).
+- **No secrets, recordings or phone numbers in Git**, in any commit (audit, 28 Dec).
+- **Logs:** Sarvam cost lines appear on Render; database addresses and `httpx` request lines do not.
 
-## What is broken or not set
-- Nothing known to be broken.
-- The Render **Health Check Path** is still empty. It must be set to `/health` by hand in the Render
-  dashboard (Settings → Health Checks). The Render tools available here cannot change it.
+## Failed or not set
+- **Visitor address:** on Render the last `X-Forwarded-For` entry is a proxy, not the visitor. So the
+  join limit (10 per 15 minutes) is shared by everyone, and the new-family limit is turned off
+  (`FAMILY_LIMIT_ON`). Fix: read `CF-Connecting-IP` / `True-Client-IP` (Cloudflare sets them and
+  overwrites any value a visitor sends), check it with one faked header and yes/no logs, then turn
+  the family limit back on.
+- **Render Health Check Path** is still empty. Set it to `/health` by hand: Render dashboard >
+  family-radio-sarvam > Settings > Health Checks. The Render tools here cannot change it.
+- **No sample show:** `web/public/sample/` has the example and the steps, but no `sample.json` or MP3s.
+- **The Today page loads slowly** (1.5 to 2.5 s): the server and database are in different regions.
 
 ## Never tested
-- A real iPhone or Android phone: real microphone, iPhone's mp4 recording, the dialler opening.
+- The full live flow **after** the 28 December fixes (shorter reason, call note, delete everything).
+- A real iPhone or Android phone, on mobile data: microphone, iPhone mp4 recordings, the dialler.
 - Real family members using it.
-- An English show on the live server. (English episodes were made from the command line in Phase 1.)
-- The web app's "show failed", "daily limit reached" and "no notes yet" screens on the show page.
 - Reduced motion and screen readers, beyond the labels seen in browser snapshots.
 
-## "Done when" checklist
-
-### Phase 1: Foundation
+## Phase 5 "Done when"
 | Item | Result |
 |---|---|
-| Tests pass without using credits | Passed (73 tests, fake client) |
-| One real Tamil note makes a Tamil and an English episode | Passed (Phase 1 command line run; files in the git-ignored `api/out/`) |
-| `git status` shows no `.env` or audio files | Passed (checked again 26 Dec, including history) |
-| The public GitHub repo has its first commit | Passed (repo is public; first commit `ccec33a`) |
-
-### Phase 2: Backend
-| Item | Result |
-|---|---|
-| The online API can create a family, accept a note and return an episode | Passed (live checks on 25 and 26 Dec) |
-| The cross-family tests pass | Passed (`test_another_family_cannot_see_read_or_delete_anything`) |
-| Asking for the same episode twice costs nothing the second time | Passed (tests, and the live two-window test) |
-
-### Phase 3: Working app
-| Item | Result |
-|---|---|
-| Two real phones join the same family and record | Not checked. Passed in two phone-sized desktop browser windows only |
-| Both can play the show | Not checked on phones. Passed in the two browser windows |
-| "Call now" opens the phone dialler | Not checked. The `tel:` link is correct |
-| Three family members have tried it, and their problems are written down | Not checked |
+| The live link works from a phone on mobile data | Not checked |
+| The full flow works with a brand-new family | Passed on 28 Dec before the last fixes; repeat on 29 Dec |
+| At least 400 credits remain | Not checked here: see the Sarvam dashboard |
+| The submission is confirmed | Not done |
 
 ## How to run
 
@@ -83,7 +68,7 @@ uv run uvicorn app.main:app --reload     # http://127.0.0.1:8000/docs
 Free try of the pipeline with the fake client:
 `uv run python -m app.cli episode --fake --note "Name=file.m4a" --language ta-IN --out out`
 
-**Tests:** `cd api && uv run pytest` (fake Sarvam client, never spends credits).
+**Tests:** `cd api && uv run pytest` (145 tests, fake Sarvam client, never spends credits).
 
 **Web app** (`web/`, Next.js 16):
 ```
@@ -104,7 +89,7 @@ More detail: `api/README.md` (Supabase, Render) and `web/README.md` (Vercel, pho
   (on Render it is set to the Vercel address; locally it defaults to `http://localhost:3000`)
 - Optional, with defaults in `api/app/config.py`: `DAILY_RUPEE_LIMIT`, `NOTES_PER_FAMILY_PER_DAY`,
   `EPISODES_PER_FAMILY_PER_DAY`, `SCRIPT_MAX_TOKENS`, `TAMIL_TTS_MODEL`, `TAMIL_TTS_SPEAKER`,
-  `ENGLISH_TTS_MODEL`, `ENGLISH_TTS_SPEAKER`
+  `ENGLISH_TTS_MODEL`, `ENGLISH_TTS_SPEAKER`, `FAMILY_LIMIT_ON` (off), `FAMILIES_PER_IP_PER_HOUR`
 - `SUPABASE_DB_URL` exists only in the local `api/.env`, for running migrations. It gives full control
   of the database: never add it to Render, Vercel or Git.
 
@@ -120,10 +105,7 @@ build time, so redeploy after changing it.
   Do not bring back an English-only check.
 - **The family page is split into two screens.** PLAN.md asks for one "Family" screen with today's
   notes and the Record button. That became **Today** (notes, Speak, Listen) and **Family** (members,
-  invite, listening language, delete my note, leave). That kept the recording screen simple.
-- **No language dial yet.** CLAUDE.md's signature control is the tuning dial. Phase 3 asked for simple
-  styling, so the show has a plain Tamil/English toggle and the Family page has a select. The dial
-  belongs to Phase 4.
+  invite, listening language, delete today's notes, delete everything of mine, sign out). That kept the recording screen simple.
 - **The listening language is saved on each phone** (in the browser), and starts from the language
   chosen when joining. There is no API endpoint to change a member's language; keeping it on the phone
   avoided adding one.
@@ -132,16 +114,9 @@ build time, so redeploy after changing it.
   are capped at 300 characters, and failed tries are logged by length only, never the family's words.
   All were added after real Sarvam runs returned empty or copied fields.
 
-## Sarvam credits used
-- Logged by the live API in `sarvam_costs`: **₹5.43** over 26 calls (speech to text ₹1.25,
-  script ₹0.25, voice ₹3.93). These are the API's own estimates.
-- The Phase 1 command line runs and some local script probes were not logged in that table, so the
-  real total is somewhat higher. The Sarvam dashboard has the exact figure.
-
-## Next three things
-1. **Finish Phase 3:** one person tries it on a real iPhone and a real Android phone using the
-   checklist in `web/README.md` (about ₹2 to ₹4), then three family members try it and their problems
-   are written down here.
-2. **Set the Render Health Check Path to `/health`** in the dashboard.
-3. **Start Phase 4 (PLAN.md):** the tuning dial, the recording state, a player that shows whose voice
-   is playing, and a sample show on the home page that plays while the API is asleep.
+## Next things
+1. **Final check (29 Dec):** the full live flow with a brand-new family (about Rs 2), then open every
+   submitted link in a private window, and record the results here.
+2. Set the Render Health Check Path to `/health`.
+3. Record the demo video, add its link to README.md, and add the sample show if the voices are ready.
+4. After the deadline: the visitor address fix, then turn the new-family limit back on.
