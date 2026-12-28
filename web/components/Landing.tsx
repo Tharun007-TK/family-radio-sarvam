@@ -1,27 +1,33 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { Coil } from "@/components/Coil";
 import { Phone } from "@/components/Phone";
-import { SampleDial } from "@/components/SampleDial";
+import { HowItWorks } from "@/components/landing/HowItWorks";
+import { PlayerBar, PlayerDial, SamplePlayer, useNowSpeaking, useSamplePlayer } from "@/components/SampleDial";
+import { PauseIcon, PlayIcon } from "@/components/Recorder";
 import { useSignedIn } from "@/components/SaveFamily";
-import { ShowBar, SiteCoil, SiteFooter, SiteNav, useMember } from "@/components/Site";
+import { SiteCoil, SiteFooter, SiteNav, useMember } from "@/components/Site";
 import { ButtonLink, TextLink } from "@/components/ui";
 import { ACCOUNTS_ON, LANGUAGES, wakeApi } from "@/lib/api";
 import { COLORS, dp, sitePad } from "@/lib/design";
 import { SHORT_PROMISES } from "@/lib/promises";
-import { familySeconds, showSeconds, useSample, type SampleShow } from "@/lib/sample";
+import { familySeconds, showSeconds, useSample } from "@/lib/sample";
 
 // The landing page, at / for new visitors and at /welcome for everyone.
-// Two drawings: the phone screen, and from 768 px the website.
+// The opening is one section for phones and laptops. Until the rest is redesigned, the sections after it
+// still have a phone and a laptop drawing.
 export function Landing() {
   // The free server may be asleep. Start waking it now, so it is ready by the time someone signs up.
   useEffect(() => wakeApi(), []);
-  return (
+  const sample = useSample();
+  const page = (
     <>
+      <Opening />
+      <OneShow />
+      <HowItWorks />
       <Phone className="md:hidden">
-        <PhoneHome />
         <PhoneMore />
       </Phone>
       <div className="hidden md:block">
@@ -29,83 +35,104 @@ export function Landing() {
       </div>
     </>
   );
+  // One player for the whole page, only once the sample show exists.
+  return sample.kind === "ready" ? <SamplePlayer sample={sample.sample}>{page}</SamplePlayer> : page;
 }
 
-// The opening is the same on phones and laptops: the headline, one line, and two buttons.
-// The headline breaks after the comma at every width; each half never breaks.
+// "Your family, / on air.": it breaks after the comma at every width, and "air." is never alone.
 const HEADLINE = (
   <>
     <span className="whitespace-nowrap">Your family,</span> <span className="whitespace-nowrap">on air.</span>
   </>
 );
-const LINE = "Everyone's voice notes, made into one small radio show in your language.";
 
-function OpeningButtons({ wide = false }: { wide?: boolean }) {
+const smallLink = "inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4";
+
+function Opening() {
   const member = useMember();
   const signedIn = useSignedIn();
-  const sample = useSample();
-  const link = "inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4";
-  return (
-    <div className={`flex w-full flex-col gap-[10px] ${wide ? "max-w-[460px]" : ""}`}>
-      {member ? (
-        <ButtonLink tone="ink" href="/today">Go to today</ButtonLink>
-      ) : (
-        <>
-          <ButtonLink tone="ink" href="/create">Start your family</ButtonLink>
-          <ButtonLink tone="white" href="/join" icon={null}>I have an invite</ButtonLink>
-        </>
-      )}
-      <div className="flex flex-wrap gap-x-7">
-        {/* Optional Google sign-in: My families on any device. Hidden while checking, and when it's off.
-            On a laptop the nav already has it. */}
-        {!wide && signedIn !== null && ACCOUNTS_ON && (
-          <Link href="/account" className={link}>{signedIn ? "My families" : "Sign in"}</Link>
-        )}
-        {/* Only offered once the sample show is there to hear, so it is never a dead link. */}
-        {sample.kind === "ready" && <Link href="/listen" className={link}>Hear a sample show</Link>}
-      </div>
-    </div>
-  );
-}
+  const player = useSamplePlayer();
+  const who = useNowSpeaking();
+  const phonePicture = useRef<HTMLDivElement>(null);
 
-function PhoneHome() {
+  function hearSample() {
+    player?.play();
+    // On a phone the dial is below the buttons: bring it into view, at once if motion is reduced.
+    const el = phonePicture.current;
+    if (el && getComputedStyle(el).display !== "none") {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "end" });
+    }
+  }
+
   return (
-    <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-kumkum text-white">
-      <Coil color={COLORS.turmeric} at={{ left: -62, top: -150, size: 640 }} />
-      <div className="relative mt-auto flex flex-col gap-6 px-6 pb-8" style={{ paddingTop: dp(440) }}>
-        <h1 className="font-semibold tracking-[-0.035em]" style={{ fontSize: dp(60), lineHeight: 0.94 }}>
+    <header className="laptop-frame bg-turmeric text-ink">
+      {/* Laptop: the nav has its own strip, so the dial never sits behind its links. */}
+      <div className="relative hidden px-[5%] pt-7 md:block">
+        <SiteNav button={false} />
+      </div>
+      <div className="relative overflow-hidden md:min-h-[max(560px,calc(100dvh-80px))]">
+
+      <div className="relative flex flex-col items-start gap-5 px-6 pt-12 md:max-w-[calc(600*var(--lp)+5%)] md:gap-4 md:px-[5%] md:pb-12 md:pt-[calc(40*var(--lp))]">
+        <h1 className="text-[clamp(48px,15vw,64px)] font-semibold leading-[0.92] tracking-[-0.045em] md:text-[clamp(56px,calc(124*var(--lp)),140px)] md:leading-[0.88]">
           {HEADLINE}
         </h1>
-        <p className="text-[18px] leading-[1.4]">{LINE}</p>
-        <OpeningButtons />
+        <p lang="ta" className="font-mixed text-[22px] font-semibold leading-[1.45] md:text-[clamp(24px,calc(34*var(--lp)),36px)]">
+          நம்ம வீட்டு ரேடியோ
+        </p>
+        <p className="max-w-[460px] text-[18px] leading-[1.4] md:text-[21px]">
+          Everyone leaves a voice note. You hear one small radio show, in your language.
+        </p>
+        <div className="flex w-full max-w-[460px] flex-col gap-[10px] pt-1">
+          {member
+            ? <ButtonLink tone="ink" href="/today">Go to today</ButtonLink>
+            : <ButtonLink tone="ink" href="/create">Start your family</ButtonLink>}
+          {player && (
+            <button type="button" onClick={player.playing ? player.toggle : hearSample}
+              className="flex min-h-[64px] w-full items-center justify-between gap-4 bg-white px-[22px] text-left text-[19px] font-semibold text-ink">
+              <span>{player.playing ? "Pause the sample" : "Hear a sample"}</span>
+              {player.playing ? <PauseIcon className="size-6" /> : <PlayIcon className="size-6" />}
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-x-7">
+          <Link href="/join" className={smallLink}>I have an invite</Link>
+          {/* Optional Google sign-in, so a family saved to an account opens on a new phone. On a laptop the nav has it. */}
+          {signedIn !== null && ACCOUNTS_ON && (
+            <Link href="/account" className={`${smallLink} md:hidden`}>{signedIn ? "My families" : "Sign in"}</Link>
+          )}
+        </div>
+        {player && <p className="hidden text-[19px] font-semibold md:block" aria-live="polite">{who}</p>}
       </div>
-    </main>
+
+      {/* Laptop: the dial (or, with no sample yet, the coil) on the right, cropped by the edges. After the words in the
+          page, so the keyboard reaches Start your family first. */}
+      <div className="pointer-events-none absolute inset-0 hidden md:block [&>*]:pointer-events-auto" aria-hidden={player ? undefined : true}>
+        {player ? <PlayerDial variant="laptop" /> : <SiteCoil color={COLORS.kumkum} right={-345} top={-190} size={1000} />}
+      </div>
+      {/* Phone: the dial under the buttons, its lower half cropped by the section's edge. */}
+      <div className="screen-column md:hidden">
+        <div ref={phonePicture} className="relative" style={{ height: player ? dp(600) : dp(380) }}>
+          {player ? (
+            <>
+              <p className="relative px-6 pt-8 text-[19px] font-semibold" aria-live="polite">{who}</p>
+              <PlayerDial variant="phone" />
+            </>
+          ) : (
+            <Coil color={COLORS.kumkum} at={{ left: 40, top: 40, size: 520 }} />
+          )}
+        </div>
+      </div>
+      </div>
+    </header>
   );
 }
 
 /** The rest of the phone landing page: the sample show (once it exists), how it works, the languages,
  * privacy, and the ending. */
 function PhoneMore() {
-  const sample = useSample();
-  const show = sample.kind === "ready" ? sample.sample.shows[0] : null;
   return (
     <>
-      {sample.kind === "ready" && <SampleDial sample={sample.sample} variant="phone" />}
-      {show && <MostlyFamily show={show} phone />}
-
-      <section aria-labelledby="how-title" className="flex flex-col">
-        <h2 id="how-title" className="px-6 pb-6 pt-14 text-[40px] font-semibold leading-[0.95] tracking-[-0.035em]">How it works</h2>
-        {STEPS.map((s) => (
-          <div key={s.title} className={`on-dark flex min-h-[240px] flex-col justify-between gap-8 px-6 py-7 text-white ${s.bg}`}>
-            <h3 className="text-[64px] font-semibold leading-[0.88] tracking-[-0.04em]">{s.title}</h3>
-            <p className="text-[18px] leading-[1.4]">{s.text}</p>
-          </div>
-        ))}
-        <div className="px-6 pt-4">
-          <TextLink href="/how">More about how it works</TextLink>
-        </div>
-      </section>
-
       <section aria-labelledby="lang-title" className="flex flex-col gap-6 px-6 pb-14 pt-12">
         <h2 id="lang-title" className="text-[40px] font-semibold leading-[0.95] tracking-[-0.035em]">Tune in to your language</h2>
         <p className="text-[18px] leading-[1.4]">The host speaks your language. Everyone&apos;s own voice stays as it is.</p>
@@ -141,63 +168,50 @@ function PhoneMore() {
   );
 }
 
-/** Who speaks when: the show as a bar, each part as wide as it is long. */
-function MostlyFamily({ show, phone = false }: { show: SampleShow; phone?: boolean }) {
+/** One show: who speaks and for how long, from the real sample. Only once the sample exists. */
+function OneShow() {
+  const player = useSamplePlayer();
+  if (!player) return null;
+  const show = player.show;
   // Only claim "mostly family" when the numbers say so: a sample with one short note is mostly host.
   const mostly = familySeconds(show) * 2 >= showSeconds(show);
   return (
-    <section className={`flex flex-col ${phone ? "gap-6 px-6 py-12" : `gap-9 py-20 ${sitePad}`}`}>
-      <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-5">
-        <h2 className={`max-w-[640px] font-semibold leading-[0.95] tracking-[-0.04em] ${phone ? "text-[40px]" : "text-[clamp(40px,5.4vw,68px)]"}`}>
+    <section aria-labelledby="one-show" className="flex flex-col gap-6 bg-white px-6 pb-4 pt-14 text-ink md:gap-9 md:px-[5%] md:pt-20">
+      <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-4">
+        <h2 id="one-show" className="max-w-[640px] text-[40px] font-semibold leading-[0.95] tracking-[-0.04em] md:text-[clamp(40px,5vw,68px)]">
           {mostly ? <>Mostly family.<br />A little host.</> : <>Your real voice,<br />in the middle.</>}
         </h2>
-        <p className={`max-w-[380px] leading-[1.4] ${phone ? "text-[18px]" : "text-[19px]"}`}>
-          One {showSeconds(show)}-second show. Your family speaks for {familySeconds(show)} seconds.
-          {mostly ? " The host, in black, only links them together." : " The host, in black, opens, introduces and closes it."}
+        <p className="max-w-[400px] text-[18px] leading-[1.4] md:text-[19px]">
+          One {showSeconds(show)}-second show. Your family speaks for {familySeconds(show)} seconds, in colour.
+          The host, in black, {mostly ? "only links them together" : "opens, introduces and closes it"}. Tap a part to hear it.
         </p>
       </div>
-      <ShowBar show={show} height={phone ? 120 : 220} />
+      <PlayerBar />
     </section>
   );
 }
 
-const STEPS = [
-  { title: "Speak", text: "Tap once and tell your family about your day. No typing.", bg: "bg-kumkum" },
-  { title: "Tune", text: "Turn the dial to your language. The host changes. Your family's voices stay real.", bg: "bg-ink" },
-  { title: "Call", text: "Each show ends with one person worth calling tonight, and the reason why.", bg: "bg-peacock" },
-];
 
 function WebsiteHome() {
-  const sample = useSample();
-  const show = sample.kind === "ready" ? sample.sample.shows[0] : null;
   return (
     <div className="bg-white text-ink">
-      <header className={`relative flex min-h-[760px] flex-col justify-between gap-16 overflow-hidden bg-turmeric pb-12 pt-7 ${sitePad}`}>
-        <SiteCoil color={COLORS.kumkum} right={-345} top={-110} size={1000} />
-        <SiteNav button={false} />
-        {/* As wide as the room left of the coil: it slides with the window (see SiteCoil). */}
-        <div className="relative flex max-w-[min(760px,calc(35vw+164px))] flex-col items-start gap-8">
-          <h1 className="text-[clamp(60px,11vw,148px)] font-semibold leading-[0.86] tracking-[-0.055em]">{HEADLINE}</h1>
-          <p className="max-w-[460px] text-[22px] leading-[1.4]">{LINE}</p>
-          <OpeningButtons wide />
+
+
+
+
+      <section aria-labelledby="lang-title-wide" className={`flex flex-col gap-8 pb-[96px] pt-[96px] ${sitePad}`}>
+        <div className="flex flex-col gap-4">
+          <h2 id="lang-title-wide" className="text-[clamp(40px,4.4vw,60px)] font-semibold leading-[0.95] tracking-[-0.035em]">Tune in to your language</h2>
+          <p className="text-[20px] leading-[1.4]">The host speaks your language. Everyone&apos;s own voice stays as it is.</p>
         </div>
-      </header>
-
-      <section className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
-        {STEPS.map((s) => (
-          <div key={s.title} className={`flex min-h-[380px] flex-col justify-between p-8 text-white ${s.bg}`}>
-            <h2 className="text-[72px] font-semibold leading-[0.88] tracking-[-0.04em]">{s.title}</h2>
-            <p className="text-[20px] leading-[1.4]">{s.text}</p>
-          </div>
-        ))}
-      </section>
-
-      {sample.kind === "ready" && <SampleDial sample={sample.sample} variant="laptop" />}
-      {show && <MostlyFamily show={show} />}
-
-      <section className={`flex flex-col gap-7 pb-[88px] ${show ? "" : "pt-20"} ${sitePad}`}>
-        <h2 className="text-2xl font-semibold tracking-[-0.02em]">Tune in to your language</h2>
-        <p className="text-[clamp(34px,5.4vw,68px)] font-semibold leading-[1.02] tracking-[-0.04em]">Tamil, English, Hindi, Telugu, Kannada and Malayalam.</p>
+        <ul className="grid grid-cols-3 gap-x-8 gap-y-10">
+          {LANGUAGES.map((l) => (
+            <li key={l.code} lang={l.code} className="flex flex-col border-t-[3px] border-ink pt-4">
+              <span className="font-mixed text-[40px] font-semibold leading-[1.4]">{l.native}</span>
+              {l.native !== l.name && <span className="text-[18px]" lang="en">{l.name}</span>}
+            </li>
+          ))}
+        </ul>
       </section>
 
       <SiteFooter />
