@@ -1,6 +1,6 @@
 # Handoff
 
-State of Family Radio on 28 December 2026 (evening). Phases 1 to 4 and Prompts 6, 7A and 7B are built and live. Phase 5 (finish and submit)
+State of Family Radio on 28 December 2026 (night). Phases 1 to 4 and Prompts 6, 7A, 7B and 8A are built and live. Phase 5 (finish and submit)
 is in progress: the fixes from the audit and the README are done; the final check is due on 29 December.
 
 ## Live links
@@ -18,8 +18,8 @@ The free Render server sleeps when idle. The first request after a quiet spell t
 the web app shows a "waking up" message and retries for 90 seconds.
 
 ## Passed (checked)
-- **Tests:** 265 pass with the fake Sarvam client (28 Dec, after Prompts 7A and 7B, three runs in a
-  row). Web: lint, type check and production build pass.
+- **Tests:** 267 pass with the fake Sarvam client (28 Dec, after Prompt 8A). Web: lint, type check
+  and production build pass.
 - **Live full flow, 28 Dec, with a brand-new family and real Sarvam** (before the last fixes below):
   create, record a Tamil note, a Tamil show (Tamil title, thinking off, first try) and an English show
   (English title and reason, first try); a second member sees "Who to call" and the Call screen.
@@ -176,6 +176,49 @@ secret key never goes in `web/`.
   - **Fix found on the way:** the Google redirect URI must be exactly
     `https://<project>.supabase.co/auth/v1/callback`. The authorized domains must be the full addresses
     (`familyradio.vercel.app`, `<project>.supabase.co`), not `vercel.app`.
+
+## Added on 28 December (night): Prompt 8A, fewer taps
+- **Taps from Home to hearing the first show** (360 px, fake Sarvam, not counting the microphone
+  Allow): creating a family 9 to 6, an invite link 8 to 5, a returning person 3 to 1.
+- **Create** asks only for a name and a language. The six languages are large buttons in their own
+  scripts, with the phone's language already chosen. The family is called "[Name]'s family" (rename it
+  on Family). After Create the person goes straight to the recorder with "Your family is ready."
+- **Join** by link is one screen: name, language, "Join and record". The code is never asked again.
+- **Phone number** is asked later, on the Show screen under the progress, after the person's first
+  note: Add or Not now. If the show is ready while they type, it says "Your show is ready" and waits.
+- **After "Add to the show":** one main button, "Listen now". The show plays by itself only if the
+  person is still on that screen, the page is visible and they aren't typing, and never twice.
+  Otherwise there is one large Play button.
+- **Home:** `/` opens Today for members (the last family used, for Google accounts). The landing page
+  is at `/welcome`, linked as "About Family Radio" on Family.
+- **Today:** Speak and Listen stay in place. Speak is solid before you have spoken today, Listen after.
+  One small "Save my family with Google" line until it is saved or dismissed.
+- **Safe typing and Back:** typed names survive a failed Create or Join, a reload and Back. A failed
+  upload keeps the recording. Back while recording or reviewing asks before throwing the note away.
+- **Coil** is never behind text, checked by a pixel script on every page from 320 to 1440 px.
+- **Titles and previews:** every page has its own title. An invite link's preview says "Join [family]
+  on Family Radio" with the coil picture. The name is cleaned, cut to 40 letters and escaped; the
+  invite code and member names are not in the preview.
+- **Join repeat guard:** like Create, the website sends one random request ID per join, and the server
+  answers a repeat with the same member (in memory, 15 minutes, no database change).
+- **Checked on fake Sarvam:** 46 behaviour checks, including a 20-second server start, five quick taps
+  on Create and Join, a refused microphone, Back at every step, and failed Create, Join and upload.
+- **Checked live after the deploy (commit `6f42443`, no credits spent):** Home, /welcome, How,
+  Privacy, Create, the recorder and review (the note was thrown away, never uploaded), Today, `/`
+  opening Today, an invite link's preview tags and picture, and Join from that link. No page errors.
+  The test family **`686fd60a-9262-4c0f-bd95-3ee95e69011e`** ("Livetest's family", two members, no
+  notes) is still in the database: delete it with Delete everything of mine from both test phones, or
+  ask before any SQL.
+- **Not checked:** a real WhatsApp share (the tags and picture are right; WhatsApp caches previews),
+  iPhone Safari autoplay (it will probably show the Play button), real Google sign-in after 8A.
+- **Small flaw:** on an empty Today at 360 px, the "Today" heading nearly touches "Past shows".
+- **Rolling back** (8A went live on top of `1f9d512`):
+  - Vercel: dashboard > familyradio > Deployments > the deployment for `1f9d512` > ... > Instant
+    Rollback. Vercel then stops auto-deploying until a deployment is promoted again.
+  - Render: dashboard > family-radio-sarvam > Events or Deploys > deploy `dep-dcp3rqgm7kps73a5ptb0`
+    (commit `1f9d512`) > Rollback. The API change in 8A (the Join request ID) is optional, so the old
+    API also works with the new website.
+  - Or in Git: `git revert 1f9d512..6f42443` and push, which redeploys both.
 
 ## Next things
 1. **Final check (29 Dec):** the full live flow with a brand-new family (about Rs 2), then open every
