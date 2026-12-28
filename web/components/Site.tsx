@@ -52,7 +52,8 @@ export function SiteNav({ dark = false, current }: { dark?: boolean; current?: s
   const text = dark ? "text-white" : "text-ink";
   return (
     <nav className={`relative flex flex-wrap items-center justify-between gap-x-8 gap-y-2 ${text}`}>
-      <Link href="/" className="inline-flex min-h-[44px] items-center text-2xl font-bold tracking-[-0.03em]">
+      {/* For members, / opens Today, so the logo goes to the landing page itself. */}
+      <Link href={member ? "/welcome" : "/"} className="inline-flex min-h-[44px] items-center text-2xl font-bold tracking-[-0.03em]">
         Family Radio
       </Link>
       <div className="flex flex-wrap items-center gap-x-7 gap-y-1">

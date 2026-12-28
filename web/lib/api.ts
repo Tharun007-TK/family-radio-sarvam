@@ -85,7 +85,7 @@ export function showDate(iso: string): string {
 
 // --- the member token: random, kept only on this phone ---
 
-const TOKEN_KEY = "family-radio-token";
+export const TOKEN_KEY = "family-radio-token";
 const LISTEN_KEY = "family-radio-listen-in";
 const LAST_SHOW_KEY = "family-radio-last-show";
 
@@ -103,7 +103,10 @@ export function clearToken() {
 // Set when a family is opened from My families. While it is set, requests carry the sign-in token and
 // this family's id; the API checks both. Creating or joining as a guest clears it.
 
-const ACCOUNT_FAMILY_KEY = "family-radio-account-family";
+export const ACCOUNT_FAMILY_KEY = "family-radio-account-family";
+// The last family opened from a Google account on this phone. Kept when another family is opened as a
+// guest, so a signed-in person who comes back with nothing open gets the family they used last.
+export const LAST_ACCOUNT_FAMILY_KEY = "family-radio-last-account-family";
 /** Google sign-in is offered only once its two public values are set (Vercel settings, web/.env.local). */
 export const ACCOUNTS_ON = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 export const SIGNED_OUT_MESSAGE = "Your sign-in has ended. Please sign in again.";
@@ -113,6 +116,11 @@ export function getAccountFamily(): string | null {
 }
 export function setAccountFamily(familyId: string) {
   localStorage.setItem(ACCOUNT_FAMILY_KEY, familyId);
+  localStorage.setItem(LAST_ACCOUNT_FAMILY_KEY, familyId);
+}
+/** On sign-out, deleting everything, or when the account no longer opens that family. */
+export function forgetLastAccountFamily() {
+  localStorage.removeItem(LAST_ACCOUNT_FAMILY_KEY);
 }
 export function clearAccountFamily() {
   localStorage.removeItem(ACCOUNT_FAMILY_KEY);

@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, OfflineError, api, clearAccountFamily, clearToken, getAccountFamily, getToken, type Me } from "./api";
+import {
+  ApiError, OfflineError, api, clearAccountFamily, clearToken, forgetLastAccountFamily, getAccountFamily, getToken, type Me,
+} from "./api";
 
 export type MeState =
   | { kind: "loading" }
@@ -29,6 +31,7 @@ export function useMe() {
       if (e instanceof ApiError && getAccountFamily() && (e.status === 401 || e.status === 403 || e.status === 400)) {
         // The Google sign-in ran out or no longer opens this family. Keep the guest token, if any.
         clearAccountFamily();
+        forgetLastAccountFamily(); // so / doesn't open it again
         setState({ kind: "account-ended", expired: e.status === 401, message: e.message });
       } else if (e instanceof ApiError && e.status === 401) {
         clearToken();

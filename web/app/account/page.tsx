@@ -11,7 +11,7 @@ import { StateScreen } from "@/components/StateScreen";
 import { Button, ButtonLink, ErrorText, TextLink, Waking } from "@/components/ui";
 import { accountEmail, accountToken, accountsOn, signInWithGoogle, signOutHere, takeAfterSignIn } from "@/lib/account";
 import {
-  ApiError, OfflineError, api, getToken, setAccountFamily, type AccountFamily, type Member,
+  ApiError, OfflineError, api, forgetLastAccountFamily, getToken, setAccountFamily, type AccountFamily, type Member,
 } from "@/lib/api";
 
 type View =
@@ -105,6 +105,7 @@ export default function AccountPage() {
   async function signOut() {
     setBusy(true);
     await signOutHere();
+    forgetLastAccountFamily();
     router.replace("/");
   }
 

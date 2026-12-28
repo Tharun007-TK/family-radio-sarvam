@@ -13,7 +13,7 @@ import { Phone } from "@/components/Phone";
 import { StateScreen } from "@/components/StateScreen";
 import { Button, ButtonLink, ErrorText, Field, TextLink, inputClass } from "@/components/ui";
 import {
-  ACCOUNTS_ON, LANGUAGES, OfflineError, api, clearAccountFamily, clearToken, getListenIn, hasCountryCode, languageName, remindLink, setListenIn,
+  ACCOUNTS_ON, LANGUAGES, OfflineError, api, clearAccountFamily, clearToken, forgetLastAccountFamily, getListenIn, hasCountryCode, languageName, remindLink, setListenIn,
   type Me, type ShowLanguage,
 } from "@/lib/api";
 
@@ -158,6 +158,7 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
       await api("/me", { method: "DELETE" });
       clearToken();
       clearAccountFamily(); // the account link went too; other families stay saved
+      forgetLastAccountFamily();
       setErase("done");
     } catch (e) {
       setEraseError(e instanceof OfflineError
@@ -221,6 +222,7 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
     if (!ok) return;
     clearToken();
     clearAccountFamily();
+    forgetLastAccountFamily();
     if (ACCOUNTS_ON) await (await import("@/lib/account")).signOutHere(); // Google sign-in on this phone only
     router.replace("/");
   }
@@ -288,6 +290,7 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
           )}
           <TextLink onClick={signOut}>Sign out on this phone</TextLink>
           <TextLink onClick={() => setErase("confirm")}>Delete everything of mine</TextLink>
+          <TextLink href="/welcome">About Family Radio</TextLink>
         </div>
       </section>
 
