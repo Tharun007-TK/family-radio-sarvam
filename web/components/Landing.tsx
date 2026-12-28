@@ -71,7 +71,7 @@ function Opening() {
       <div className="relative hidden px-[5%] pt-7 md:block">
         <SiteNav button={false} />
       </div>
-      <div className="relative overflow-hidden md:min-h-[max(560px,calc(100dvh-80px))]">
+      <div className="relative overflow-clip md:min-h-[max(560px,calc(100dvh-80px))]">
 
       <div className="relative flex flex-col items-start gap-5 px-6 pt-12 md:max-w-[calc(600*var(--lp)+5%)] md:gap-4 md:px-[5%] md:pb-12 md:pt-[calc(40*var(--lp))]">
         <h1 className="text-[clamp(48px,15vw,64px)] font-semibold leading-[0.92] tracking-[-0.045em] md:text-[clamp(56px,calc(124*var(--lp)),140px)] md:leading-[0.88]">

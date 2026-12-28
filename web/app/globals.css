@@ -78,7 +78,21 @@ h2 {
   transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* The first-time nudge: the dial moves a little, twice. Not with reduced motion. */
+@keyframes dial-nudge {
+  0%, 100% { rotate: 0deg; }
+  25% { rotate: -7deg; }
+  50% { rotate: 0deg; }
+  75% { rotate: -4deg; }
+}
+.dial-nudge {
+  animation: dial-nudge 1.6s ease-in-out 0.8s 2;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .dial-nudge {
+    animation: none;
+  }
   .coil-spin {
     animation: none;
   }

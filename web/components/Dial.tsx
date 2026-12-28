@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { COLORS, dp, lp } from "@/lib/design";
 import { Coil } from "./Coil";
 
@@ -35,12 +35,14 @@ export type Station = { code: string; name: string };
  * `children` go in the middle (the play button).
  * Works by tapping a station and by keyboard (arrow keys), like a group of radio buttons.
  */
+const NUDGED_KEY = "family-radio-dial-nudged"; // the "Swipe to change language" hint shows once per phone
+
 export function Dial({
   stations, value, onChange, label, at, variant = "phone", autoFocus = false, children,
 }: {
   stations: readonly Station[];
   value: string;
-  onChange: (code: string) => void;
+  onChange: (code: string) => void; // only when a turn settles on a station (never while passing over one)
   label: string;
   at: CSSProperties;
   variant?: keyof typeof SIZES;
@@ -50,6 +52,7 @@ export function Dial({
   const size = SIZES[variant];
   const u = size.unit;
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // A hidden dial (the phone one on a laptop, or the other way round) can't take focus, so only the
     // one on screen does.
@@ -58,7 +61,100 @@ export function Dial({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const current = Math.max(0, stations.findIndex((s) => s.code === value));
-  const turn = `rotate(${-current * size.gap}deg)`;
+
+  // --- Turning by touch or mouse ---
+  // The dial follows the angle of the finger around its centre, so it works the same on the phone (dial
+  // faces up: swipe left or right) and the laptop (dial faces left: drag up or down). touch-action: pan-y
+  // leaves vertical swipes to the browser, so the page still scrolls; the browser then cancels the turn.
+  const [drag, setDrag] = useState<number | null>(null); // degrees turned by the finger, while turning
+  const [nudge, setNudge] = useState(false);
+  const turn = useRef<{ id: number; x: number; y: number; angle: number; moved: boolean; samples: [number, number][] } | null>(null);
+  const justTurned = useRef(false); // a turn must never also press a station or Play
+  const lastNear = useRef(current);
+
+  useEffect(() => {
+    // The first time only: a small nudge and "Swipe to change language". Not with one station.
+    if (stations.length < 2) return;
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (!localStorage.getItem(NUDGED_KEY)) setNudge(true);
+    } catch { /* storage blocked: no nudge */ }
+  }, [stations.length]);
+
+  function endNudge() {
+    if (!nudge) return;
+    setNudge(false);
+    try { localStorage.setItem(NUDGED_KEY, "1"); } catch { /* fine */ }
+  }
+
+  function centre(): [number, number] {
+    const r = root.current!.getBoundingClientRect();
+    return [r.left, r.top];
+  }
+  function angleOf(x: number, y: number): number {
+    const [cx, cy] = centre();
+    return (Math.atan2(y - cy, x - cx) * 180) / Math.PI;
+  }
+  const base = -current * size.gap;
+  const min = -(stations.length - 1) * size.gap;
+  // Past the first or last station the dial resists, so it can't spin away.
+  const limit = (deg: number) => (deg > 0 ? deg / 3 : deg < min ? min + (deg - min) / 3 : deg);
+  const nearest = (deg: number) => Math.min(stations.length - 1, Math.max(0, Math.round(-deg / size.gap)));
+  const shown = drag === null ? base : limit(base + drag);
+  const near = drag === null ? current : nearest(shown);
+
+  function onPointerDown(e: PointerEvent) {
+    if (stations.length < 2) return;
+    if (turn.current) { cancelTurn(); return; } // a second finger: stop, don't turn
+    if ((e.target as HTMLElement).closest("[data-dial-centre]")) return; // Play never starts a turn
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    turn.current = { id: e.pointerId, x: e.clientX, y: e.clientY, angle: angleOf(e.clientX, e.clientY), moved: false, samples: [] };
+    lastNear.current = current;
+  }
+
+  function onPointerMove(e: PointerEvent) {
+    const t = turn.current;
+    if (!t || e.pointerId !== t.id) return;
+    if (!t.moved) {
+      if (Math.hypot(e.clientX - t.x, e.clientY - t.y) < 8) return; // still a tap
+      t.moved = true;
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      endNudge();
+    }
+    let delta = angleOf(e.clientX, e.clientY) - t.angle;
+    if (delta > 180) delta -= 360;
+    if (delta < -180) delta += 360;
+    t.samples.push([e.timeStamp, delta]);
+    if (t.samples.length > 6) t.samples.shift();
+    setDrag(delta);
+    const n = nearest(limit(base + delta));
+    if (n !== lastNear.current) {
+      lastNear.current = n;
+      navigator.vibrate?.(8); // a light tick at each language, where the phone supports it
+    }
+  }
+
+  function onPointerUp(e: PointerEvent) {
+    const t = turn.current;
+    if (!t || e.pointerId !== t.id) return;
+    turn.current = null;
+    if (!t.moved) return; // a tap: the station's or Play's own click handles it
+    justTurned.current = true;
+    setTimeout(() => { justTurned.current = false; }, 0);
+    // A fast swipe carries on a little (at most one more station), then lands exactly on one.
+    const [a, b] = [t.samples[0], t.samples[t.samples.length - 1]];
+    const speed = a && b && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0; // degrees per ms
+    const end = limit(base + (drag ?? 0));
+    const carry = Math.max(-size.gap, Math.min(size.gap, speed * 120));
+    const land = nearest(end + carry);
+    setDrag(null);
+    if (land !== current) onChange(stations[land].code);
+  }
+
+  function cancelTurn() {
+    turn.current = null;
+    setDrag(null);
+  }
 
   function onKeyDown(e: KeyboardEvent) {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
@@ -68,54 +164,69 @@ export function Dial({
     else if (e.key === "End") next = stations.length - 1;
     if (next === undefined) return;
     e.preventDefault();
+    endNudge();
     onChange(stations[next].code);
     buttons.current[next]?.focus();
   }
 
-  const { pointer, coil, wheel, centre } = size;
+  const rotate = `rotate(${shown}deg)`;
+  const moving = drag !== null ? "" : "dial-turn"; // follow the finger with no delay; settle smoothly
+  const { pointer, coil, wheel, centre: middle } = size;
   return (
-    <div className="on-dark absolute size-0" style={at}>
+    <div ref={root} className="on-dark absolute size-0" style={at}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={cancelTurn}
+      onClickCapture={(e) => { if (justTurned.current) { e.stopPropagation(); e.preventDefault(); } }}>
       {/* The pointer: the station it points at is the one playing. */}
       <svg viewBox={`0 0 ${pointer.width} ${pointer.height}`} aria-hidden="true" className="absolute"
         style={{ left: u(pointer.left), top: u(pointer.top), width: u(pointer.width), height: u(pointer.height) }}>
         <path d={pointer.path} fill={COLORS.kumkum} />
       </svg>
+      {nudge && (
+        <p aria-hidden="true" className="absolute whitespace-nowrap text-[17px] font-semibold text-ink"
+          style={variant === "phone"
+            ? { left: 0, top: u(pointer.top - 30), transform: "translateX(-50%)" }
+            : { right: u(-pointer.left + 14), top: u(pointer.top - 44) }}>
+          Swipe to change language
+        </p>
+      )}
       <div aria-hidden="true" className="absolute rounded-full bg-ink"
-        style={{ left: u(-wheel), top: u(-wheel), width: u(wheel * 2), height: u(wheel * 2) }} />
+        style={{ left: u(-wheel), top: u(-wheel), width: u(wheel * 2), height: u(wheel * 2), touchAction: "pan-y" }} />
 
-      <div role="radiogroup" aria-label={label} onKeyDown={onKeyDown} className="dial-turn absolute size-0"
-        style={{ transform: turn }}>
-        {stations.map((s, i) => {
-          const on = i === current;
-          const [w, h] = size.box;
-          return (
-            <button
-              key={s.code}
-              ref={(el) => { buttons.current[i] = el; }}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              tabIndex={on ? 0 : -1}
-              onClick={() => onChange(s.code)}
-              className="absolute flex items-center justify-center font-semibold tracking-[-0.02em]"
-              style={{
-                left: u(-w / 2), top: u(-h / 2), width: u(w), height: u(h),
-                fontSize: u(on ? size.font[0] : size.font[1]), color: on ? COLORS.turmeric : COLORS.white,
-                transform: `rotate(${i * size.gap}deg) ${size.toStation(u(-size.ring))}`,
-              }}
-            >
-              {s.name}
-            </button>
-          );
-        })}
+      <div className={`absolute size-0 ${nudge ? "dial-nudge" : ""}`}>
+        <div role="radiogroup" aria-label={label} onKeyDown={onKeyDown} className={`${moving} absolute size-0`}
+          style={{ transform: rotate }}>
+          {stations.map((s, i) => {
+            const on = i === near;
+            const [w, h] = size.box;
+            return (
+              <button
+                key={s.code}
+                ref={(el) => { buttons.current[i] = el; }}
+                type="button"
+                role="radio"
+                aria-checked={i === current}
+                tabIndex={i === current ? 0 : -1}
+                onClick={() => { endNudge(); onChange(s.code); }}
+                className="absolute flex items-center justify-center font-semibold tracking-[-0.02em] transition-[font-size,color] duration-150"
+                style={{
+                  left: u(-w / 2), top: u(-h / 2), width: u(w), height: u(h), touchAction: "pan-y",
+                  fontSize: u(on ? size.font[0] : size.font[1]), color: on ? COLORS.turmeric : COLORS.white,
+                  transform: `rotate(${i * size.gap}deg) ${size.toStation(u(-size.ring))}`,
+                }}
+              >
+                {s.name}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* The coil turns with the dial. */}
+        <Coil color={COLORS.kumkum} className={`${moving} absolute`}
+          style={{ left: u(coil.left), top: u(coil.top), width: u(coil.size), height: u(coil.size), transformOrigin: "48% 50%", transform: rotate, touchAction: "pan-y" }} />
       </div>
 
-      {/* The coil turns with the dial. */}
-      <Coil color={COLORS.kumkum} className="dial-turn absolute"
-        style={{ left: u(coil.left), top: u(coil.top), width: u(coil.size), height: u(coil.size), transformOrigin: "48% 50%", transform: turn }} />
-
-      <div className="absolute flex items-center justify-center"
-        style={{ left: u(-centre / 2), top: u(-centre / 2), width: u(centre), height: u(centre) }}>
+      <div data-dial-centre="" className="absolute flex items-center justify-center"
+        style={{ left: u(-middle / 2), top: u(-middle / 2), width: u(middle), height: u(middle) }}>
         {children}
       </div>
     </div>

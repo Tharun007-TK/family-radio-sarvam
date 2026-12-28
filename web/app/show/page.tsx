@@ -14,8 +14,8 @@ import { Arrow, Button, ButtonLink, PhoneIcon, TextLink, Waking } from "@/compon
 import { COLORS, dp, lp } from "@/lib/design";
 import {
   ApiError, LANGUAGES, OfflineError, addNumberReminder, api, callHref, getLastShow, getListenIn, hasCountryCode,
-  languageName, setLastShow, showDate, whatsappChat,
-  type Episode, type Me, type Member, type ShowLanguage, type TimelinePart,
+  languageName, setLastShow, setListenIn, showDate, whatsappChat,
+  type Episode, type Me, type Member, type PastShow, type ShowLanguage, type TimelinePart,
 } from "@/lib/api";
 
 type View =
@@ -135,10 +135,73 @@ function Show({ me }: { me: Me }) {
 
   useEffect(() => {
     // Starting the show (or fetching the past one) when the screen opens is the job of this effect.
+    // Only then: turning the dial afterwards never makes a show by itself (see turnTo).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (pastId) openPast(pastId);
     else start(language);
-  }, [language, start, pastId, openPast]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // --- Turning the dial to another language ---
+  // A turn lands on one language. If today's show in that language already exists, it opens (nothing is
+  // made, so no credits). If not, nothing happens until they tap "Make the show in ...". The current
+  // show keeps playing until the new one is ready.
+  const [offer, setOffer] = useState<ShowLanguage | null>(null); // the language with no show yet
+  const [making, setMaking] = useState<{ language: ShowLanguage; error?: string } | null>(null);
+  const turnRun = useRef(0);
+
+  const openReady = useCallback(async (id: string, lang: ShowLanguage, myTurn: number) => {
+    const episode = await api<Episode>(`/episodes/${id}`);
+    if (turnRun.current !== myTurn || episode.status !== "ready") return false;
+    setLanguage(lang);
+    setListenIn(lang);
+    setLastShow(episode.id);
+    setOffer(null);
+    setMaking(null);
+    setView({ kind: "ready", episode, autoPlay: true });
+    return true;
+  }, []);
+
+  const turnTo = useCallback(async (lang: ShowLanguage) => {
+    const myTurn = ++turnRun.current;
+    setDialUsed(true);
+    setMaking(null);
+    if (lang === language) { setOffer(null); return; }
+    try {
+      // Finished shows only (GET, never makes anything). It's today's if it is newer than today's last note.
+      const { shows } = await api<{ shows: PastShow[] }>("/episodes");
+      if (turnRun.current !== myTurn) return;
+      const lastNote = me.notes.reduce((t, n) => (n.created_at > t ? n.created_at : t), "");
+      const found = shows.find((sh) => sh.language === lang && sh.created_at >= lastNote);
+      if (found && (await openReady(found.id, lang, myTurn))) return;
+      if (turnRun.current === myTurn) setOffer(lang);
+    } catch {
+      if (turnRun.current === myTurn) setOffer(lang);
+    }
+  }, [language, me.notes, openReady]);
+
+  const makeOffered = useCallback(async () => {
+    if (!offer) return;
+    const lang = offer;
+    const myTurn = ++turnRun.current;
+    setMaking({ language: lang });
+    try {
+      // Only now, after the tap, is a show made. The old show keeps playing meanwhile.
+      let episode = await api<Episode>("/episodes", { method: "POST", json: { language: lang } }, setSlow);
+      while (episode.status !== "ready" && episode.status !== "failed") {
+        await new Promise((r) => setTimeout(r, POLL_MS));
+        if (turnRun.current !== myTurn) return;
+        episode = await api<Episode>(`/episodes/${episode.id}`);
+      }
+      if (turnRun.current !== myTurn) return;
+      if (episode.status === "failed") setMaking({ language: lang, error: episode.error || "The show didn't come together." });
+      else await openReady(episode.id, lang, myTurn);
+    } catch (e) {
+      if (turnRun.current === myTurn) {
+        setMaking({ language: lang, error: e instanceof ApiError || e instanceof Error ? e.message : "Something went wrong." });
+      }
+    }
+  }, [offer, openReady]);
 
   if (view.kind === "starting" || view.kind === "making" || view.kind === "made") {
     const step = view.kind === "starting" ? 0 : STEP_OF[view.episode.status] ?? 0;
@@ -206,9 +269,10 @@ function Show({ me }: { me: Me }) {
   }
 
   return (
-    <Ready me={me} episode={view.episode} autoPlay={view.autoPlay} past={Boolean(pastId)}
-      language={pastId ? (view.episode.language as ShowLanguage) : language} focusDial={dialUsed}
-      onLanguage={(l) => { setDialUsed(true); setLanguage(l); }}
+    <Ready key={view.episode.id} me={me} episode={view.episode} autoPlay={view.autoPlay} past={Boolean(pastId)}
+      language={pastId ? (view.episode.language as ShowLanguage) : making?.language ?? offer ?? language} focusDial={dialUsed}
+      onLanguage={(l) => { void turnTo(l); }}
+      offer={making ? null : offer} onMake={makeOffered} making={making}
       onCall={() => setView({ kind: "call", episode: view.episode })}
       onBlocked={() => setView({ kind: "made", episode: view.episode })} />
   );
@@ -312,9 +376,11 @@ function partAt(timeline: TimelinePart[] | undefined, seconds: number): Timeline
   return found;
 }
 
-function Ready({ me, episode, autoPlay, past, language, focusDial, onLanguage, onCall, onBlocked }: {
+function Ready({ me, episode, autoPlay, past, language, focusDial, onLanguage, onCall, onBlocked, offer = null, onMake, making = null }: {
   me: Me; episode: Episode; autoPlay: boolean; past: boolean; language: ShowLanguage;
   focusDial: boolean; onLanguage: (l: ShowLanguage) => void; onCall: () => void;
+  offer?: ShowLanguage | null; onMake?: () => void; // the dial is on a language with no show yet
+  making?: { language: ShowLanguage; error?: string } | null; // that show is being made: this one keeps playing
   onBlocked: () => void; // the browser wouldn't start the sound by itself
 }) {
   const audio = useRef<HTMLAudioElement>(null);
@@ -366,6 +432,18 @@ function Ready({ me, episode, autoPlay, past, language, focusDial, onLanguage, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Another language on the dial: one button to make that show, or how its making is going.
+  const other = making ? (
+    <p className="text-[18px] font-semibold leading-[1.35]" role="status">
+      {making.error ? `${making.error} ` : `Making the show in ${languageName(making.language)}. This one keeps playing.`}
+      {making.error && onMake && <button type="button" onClick={onMake} className="underline underline-offset-4">Try again</button>}
+    </p>
+  ) : offer && onMake ? (
+    <div className="max-w-[460px]">
+      <Button tone="ink" onClick={onMake}>Make the show in {languageName(offer)}</Button>
+    </div>
+  ) : null;
+
   const linkClass = "inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4";
   const nav = (
     <>
@@ -399,25 +477,27 @@ function Ready({ me, episode, autoPlay, past, language, focusDial, onLanguage, o
   return (
     <>
       <Phone className="md:hidden">
-        <main className="relative flex flex-1 flex-col overflow-hidden bg-turmeric text-ink" style={{ minHeight: `max(100dvh, ${dp(700)})` }}>
+        <main className="relative flex flex-1 flex-col overflow-clip bg-turmeric text-ink" style={{ minHeight: `max(100dvh, ${dp(700)})` }}>
           <div className="relative flex flex-col gap-[14px] px-6 pt-7">
             <nav className="flex min-h-[44px] items-center justify-between">{nav}</nav>
             <h1 className={`font-semibold [overflow-wrap:anywhere] ${phoneHead.className}`} style={{ fontSize: dp(phoneHead.size), lineHeight: phoneHead.lineHeight }}>
               {line}
             </h1>
             <p className="text-[18px] leading-[1.35]" aria-live="polite">{who}</p>
+            {other}
           </div>
           {dial("phone", { left: "50%", bottom: dp(120) })}
         </main>
       </Phone>
 
-      <main className="laptop-frame relative hidden h-dvh overflow-hidden bg-turmeric text-ink md:block">
+      <main className="laptop-frame relative hidden h-dvh overflow-clip bg-turmeric text-ink md:block">
         <nav className="absolute flex" style={{ left: lp(40), top: lp(28), gap: lp(32) }}>{nav}</nav>
         <div className="absolute flex flex-col" style={{ left: lp(40), bottom: lp(44), width: lp(590), gap: lp(24) }}>
           <h1 className={`font-semibold [overflow-wrap:anywhere] ${laptopHead.className}`} style={{ fontSize: lp(laptopHead.size), lineHeight: laptopHead.lineHeight }}>
             {line}
           </h1>
           <p className="text-[22px] leading-[1.35]" aria-live="polite">{who}</p>
+          {other}
         </div>
         {/* The dial's centre is 400 px down the 800 px drawing: the middle, so it stays centred on tall screens too. */}
         {dial("laptop", { right: lp(168), top: "50%" })}
