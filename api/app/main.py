@@ -399,6 +399,39 @@ def create_episode(body: NewEpisode, request: Request, background: BackgroundTas
     return JSONResponse(episode_response(store, episode), status_code=202)
 
 
+PAST_SHOWS_LIMIT = 30
+
+
+def show_speakers(store, episode: dict, member_names: dict[str, str]) -> list[str]:
+    """Who spoke in a show, in show order. The timeline keeps the names as they were that day, so
+    renaming yourself later leaves past shows unchanged. Shows made before 26 December have no
+    timeline: their notes give the speakers instead."""
+    timeline = (episode.get("script") or {}).get("timeline")
+    if timeline:
+        names = [part["name"] for part in timeline if part.get("kind") == "note" and part.get("name")]
+    else:
+        notes = [store.get_note(note_id) for note_id in episode.get("note_ids") or []]
+        names = [member_names.get(n["member_id"], "") for n in notes if n]
+    return list(dict.fromkeys(name for name in names if name))  # each person once
+
+
+@router.get("/episodes")
+def list_past_shows(request: Request, member: dict = Depends(current_member)) -> dict:
+    """This family's finished shows, newest first. No audio links here: opening a show asks
+    GET /episodes/{id} for a fresh one. Nothing here calls Sarvam."""
+    store = get_store(request)
+    family_id = member["family_id"]
+    member_names = {m["id"]: m["name"] for m in store.list_members(family_id)}
+    shows = []
+    for episode in store.list_ready_episodes(family_id, PAST_SHOWS_LIMIT):
+        shows.append({
+            "id": episode["id"], "language": episode["language"], "created_at": episode["created_at"],
+            "title": (episode.get("script") or {}).get("title") or "",
+            "speakers": show_speakers(store, episode, member_names),
+        })
+    return {"shows": shows}
+
+
 @router.get("/episodes/{episode_id}")
 def get_episode(episode_id: str, request: Request, member: dict = Depends(current_member)) -> dict:
     store = get_store(request)

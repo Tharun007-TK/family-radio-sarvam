@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Coil, turnsFor } from "@/components/Coil";
 import { wideTitle } from "@/components/Wide";
 import { InviteBlock } from "@/components/InviteBlock";
+import { PastShows } from "@/components/PastShows";
 import { MeGate } from "@/components/MeGate";
 import { Phone } from "@/components/Phone";
 import { StateScreen } from "@/components/StateScreen";
@@ -109,7 +110,7 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
 
   return (
     // From 768 px: the family on the left, what you can do on the right.
-    <main className="flex flex-1 flex-col md:grid md:min-h-dvh md:grid-cols-[3fr_2fr] md:grid-rows-[auto_1fr] md:content-start">
+    <main className="flex flex-1 flex-col md:grid md:min-h-dvh md:grid-cols-[3fr_2fr] md:grid-rows-[auto_auto_1fr] md:content-start">
       <header className="px-6 pb-[18px] pt-5 md:col-start-1 md:px-[5%] md:pb-6 md:pt-7">
         <TextLink href="/today">Today</TextLink>
         <h1 className={`mt-2 ${heading.className}`} style={heading.style}>
@@ -132,7 +133,7 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
         })}
       </ul>
 
-      <section className="mt-auto flex flex-col gap-[18px] px-6 pb-6 pt-8 md:col-start-2 md:row-span-2 md:row-start-1 md:mt-0 md:justify-center md:px-[10%] md:py-14">
+      <section className="mt-auto flex flex-col gap-[18px] px-6 pb-6 pt-8 md:col-start-2 md:row-span-3 md:row-start-1 md:mt-0 md:justify-center md:px-[10%] md:py-14">
         <Button onClick={() => setInviting(true)}>Invite someone</Button>
 
         <Field label="I listen in" hint="Shows on this phone start in this language. You can switch on the show too.">
@@ -157,6 +158,11 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
           <TextLink onClick={() => setErase("confirm")}>Delete everything of mine</TextLink>
         </div>
       </section>
+
+      {/* On the phone, after everything you can do; from 768 px, under the family on the left. */}
+      <div className="md:col-start-1 md:row-start-3">
+        <PastShows />
+      </div>
     </main>
   );
 }

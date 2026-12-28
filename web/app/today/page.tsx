@@ -105,9 +105,14 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
           <WideCoil color={COLORS.kumkum} turns={1} />
           <header className="relative flex items-center justify-between md:col-span-2">
             <h1 className="font-semibold tracking-[-0.04em]" style={{ fontSize: dp(64), lineHeight: 0.9 }}>Today</h1>
-            <Link href="/family" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
-              Family
+            <div className="flex gap-5">
+              <Link href="/family#past-shows" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
+              Past shows
             </Link>
+              <Link href="/family" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
+                Family
+              </Link>
+            </div>
           </header>
           <h2 className={`relative mt-[72px] md:mt-0 md:self-end ${quiet.className}`} style={quiet.style}>
             It&apos;s quiet in here.
@@ -142,6 +147,10 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
               {speakers.length} of {me.members.length} have spoken<br />
               <Link href="/family" className="inline-flex min-h-[44px] items-center font-semibold underline underline-offset-4">
                 {me.family.name}
+              </Link>
+              <br />
+              <Link href="/family#past-shows" className="inline-flex min-h-[44px] items-center font-semibold underline underline-offset-4">
+                Past shows
               </Link>
             </p>
           </header>
@@ -196,6 +205,9 @@ function LaptopToday({ me, speakers, iSpoke, onSpeak }: {
         <h1 className="text-[104px] font-semibold leading-[0.82] tracking-[-0.04em]">Today</h1>
         <div className="flex items-center gap-8">
           <p className="text-lg">{speakers.length} of {me.members.length} have spoken</p>
+          <Link href="/family#past-shows" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
+            Past shows
+          </Link>
           <Link href="/family" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
             {me.family.name}
           </Link>

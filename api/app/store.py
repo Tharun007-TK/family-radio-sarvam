@@ -107,6 +107,14 @@ class SupabaseStore:
     def list_episodes_with_note(self, note_id: str) -> list[dict]:
         return self.db.table("episodes").select("*").contains("note_ids", [note_id]).execute().data
 
+    def list_ready_episodes(self, family_id: str, limit: int) -> list[dict]:
+        """This family's finished shows, newest first."""
+        return (
+            self.db.table("episodes").select("id, language, script, note_ids, created_at")
+            .eq("family_id", family_id).eq("status", "ready").order("created_at", desc=True).limit(limit)
+            .execute().data
+        )
+
     def count_episodes_since(self, family_id: str, since: str) -> int:
         rows = self.db.table("episodes").select("id").eq("family_id", family_id).gte("created_at", since).execute().data
         return len(rows)

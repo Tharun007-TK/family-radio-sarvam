@@ -109,6 +109,10 @@ class FakeStore:
     def list_episodes_with_note(self, note_id):
         return [dict(e) for e in self.episodes.values() if note_id in e["note_ids"]]
 
+    def list_ready_episodes(self, family_id, limit):
+        rows = [dict(e) for e in self.episodes.values() if e["family_id"] == family_id and e["status"] == "ready"]
+        return sorted(rows, key=lambda e: e["created_at"], reverse=True)[:limit]
+
     def count_episodes_since(self, family_id, since):
         return sum(1 for e in self.episodes.values() if e["family_id"] == family_id and e["created_at"] >= since)
 

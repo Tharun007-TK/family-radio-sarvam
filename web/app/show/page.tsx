@@ -12,7 +12,7 @@ import { StateScreen } from "@/components/StateScreen";
 import { Button, ButtonLink, TextLink, Waking } from "@/components/ui";
 import { COLORS, dp, lp } from "@/lib/design";
 import {
-  ApiError, LANGUAGES, OfflineError, api, getLastShow, getListenIn, languageName, setLastShow,
+  ApiError, LANGUAGES, OfflineError, api, getLastShow, getListenIn, languageName, setLastShow, showDate,
   type Episode, type Me, type Member, type ShowLanguage, type TimelinePart,
 } from "@/lib/api";
 
@@ -26,6 +26,7 @@ type View =
   | { kind: "no-notes"; message: string }
   | { kind: "limit"; message: string }
   | { kind: "offline" }
+  | { kind: "gone" } // a past show that was deleted, or isn't finished
   | { kind: "error"; message: string };
 
 const POLL_MS = 3000;
@@ -35,6 +36,8 @@ const MAKING_STEPS = ["Listening to everyone.", "Writing your show.", "Warming u
 const STEP_OF: Record<string, number> = { queued: 0, writing: 1, recording: 2, ready: 3 };
 
 function Show({ me }: { me: Me }) {
+  // /show?id=... replays a past show: it is only fetched, never made, so it can't use credits.
+  const [pastId] = useState(() => new URLSearchParams(window.location.search).get("id"));
   const [language, setLanguage] = useState<ShowLanguage>(() => getListenIn(me.member.language));
   // Changing the language loads another show, which replaces the dial for a moment. When the show
   // comes back, keyboard focus goes back to the dial instead of jumping to the top of the page.
@@ -93,11 +96,31 @@ function Show({ me }: { me: Me }) {
     }
   }, [follow, handleError]);
 
+  const openPast = useCallback(async (id: string) => {
+    const myRun = ++run.current;
+    setView({ kind: "starting" });
+    try {
+      const episode = await api<Episode>(`/episodes/${id}`, {}, setSlow);
+      if (run.current !== myRun) return;
+      // Only finished shows are listed. Anything else (or a show deleted with its note) is simply gone.
+      if (episode.status !== "ready") setView({ kind: "gone" });
+      else setView({ kind: "ready", episode, autoPlay: false });
+    } catch (e) {
+      if (run.current !== myRun) return;
+      if (e instanceof ApiError && e.status === 404) setView({ kind: "gone" });
+      else handleError(e);
+    }
+  }, [handleError]);
+
+  // Every "Try again" on this screen: a past show is fetched again, never made.
+  const retry = () => (pastId ? openPast(pastId) : start(language));
+
   useEffect(() => {
-    // Starting the show when the screen opens is the job of this effect.
+    // Starting the show (or fetching the past one) when the screen opens is the job of this effect.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    start(language);
-  }, [language, start]);
+    if (pastId) openPast(pastId);
+    else start(language);
+  }, [language, start, pastId, openPast]);
 
   if (view.kind === "starting" || view.kind === "making" || view.kind === "made") {
     const step = view.kind === "starting" ? 0 : STEP_OF[view.episode.status] ?? 0;
@@ -135,10 +158,19 @@ function Show({ me }: { me: Me }) {
       </StateScreen>
     );
   }
+  if (view.kind === "gone") {
+    return phone(
+      <StateScreen look="turmeric" title="That show isn't here any more."
+        actions={<><ButtonLink tone="ink" href="/family#past-shows">See past shows</ButtonLink>
+          <TextLink href="/today">Back to today</TextLink></>}>
+        <p>It may have been deleted along with a note in it.</p>
+      </StateScreen>
+    );
+  }
   if (view.kind === "offline") {
     return phone(
       <StateScreen look="ink" title="No signal right now."
-        actions={<><Button tone="turmeric" onClick={() => start(language)}>Try again</Button>
+        actions={<><Button tone="turmeric" onClick={retry}>Try again</Button>
           <TextLink href="/today">Back to today</TextLink></>}>
         <p>We couldn&apos;t reach the radio. Check your internet, then try again.</p>
       </StateScreen>
@@ -147,7 +179,7 @@ function Show({ me }: { me: Me }) {
   if (view.kind === "error") {
     return phone(
       <StateScreen look="peacock" title="Something went wrong."
-        actions={<><Button tone="white" onClick={() => start(language)}>Try again</Button>
+        actions={<><Button tone="white" onClick={retry}>Try again</Button>
           <TextLink href="/today">Back to today</TextLink></>}>
         <p>{view.message}</p>
       </StateScreen>
@@ -155,7 +187,8 @@ function Show({ me }: { me: Me }) {
   }
 
   return (
-    <Ready me={me} episode={view.episode} autoPlay={view.autoPlay} language={language} focusDial={dialUsed}
+    <Ready me={me} episode={view.episode} autoPlay={view.autoPlay} past={Boolean(pastId)}
+      language={pastId ? (view.episode.language as ShowLanguage) : language} focusDial={dialUsed}
       onLanguage={(l) => { setDialUsed(true); setLanguage(l); }}
       onCall={() => setView({ kind: "call", episode: view.episode })} />
   );
@@ -256,8 +289,8 @@ function partAt(timeline: TimelinePart[] | undefined, seconds: number): Timeline
   return found;
 }
 
-function Ready({ me, episode, autoPlay, language, focusDial, onLanguage, onCall }: {
-  me: Me; episode: Episode; autoPlay: boolean; language: ShowLanguage;
+function Ready({ me, episode, autoPlay, past, language, focusDial, onLanguage, onCall }: {
+  me: Me; episode: Episode; autoPlay: boolean; past: boolean; language: ShowLanguage;
   focusDial: boolean; onLanguage: (l: ShowLanguage) => void; onCall: () => void;
 }) {
   const audio = useRef<HTMLAudioElement>(null);
@@ -276,7 +309,8 @@ function Ready({ me, episode, autoPlay, language, focusDial, onLanguage, onCall 
   const line = voice ? `Now, ${voice}'s own voice.` : script?.title ?? "Today's show";
   const phoneHead = headline(line, 52, 24, 34, 0.95);
   const laptopHead = headline(line, 100, 36, 60, 0.88);
-  const who = voice ? "Always the real recording, never a copy." : `Your host, in ${languageName(episode.language)}.`;
+  const host = `Your host, in ${languageName(episode.language)}.`;
+  const who = voice ? "Always the real recording, never a copy." : past ? `From ${showDate(episode.created_at)}. ${host}` : host;
 
   async function refreshLink() {
     // Audio links expire within an hour. If the page was left open, get a fresh one.
@@ -305,12 +339,16 @@ function Ready({ me, episode, autoPlay, language, focusDial, onLanguage, onCall 
   const linkClass = "inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4";
   const nav = (
     <>
-      <Link href="/today" className={linkClass}>Today</Link>
+      {past ? <Link href="/family#past-shows" className={linkClass}>Past shows</Link>
+        : <Link href="/today" className={linkClass}>Today</Link>}
       {showCall && <button type="button" onClick={onCall} className={linkClass}>Who to call</button>}
     </>
   );
   const dial = (variant: "phone" | "laptop", at: CSSProperties) => (
-    <Dial stations={LANGUAGES} value={language} onChange={(code) => onLanguage(code as ShowLanguage)}
+    // A past show stays in its own language: turning the dial would make a new show and use credits.
+    // So its dial has one station, which can't turn.
+    <Dial stations={past ? LANGUAGES.filter((l) => l.code === episode.language) : LANGUAGES} value={language}
+      onChange={(code) => { if (!past) onLanguage(code as ShowLanguage); }}
       label="Show language" variant={variant} at={at} autoFocus={focusDial}>
       <button type="button" onClick={toggle} aria-label={playing ? "Pause the show" : "Play the show"}
         className="flex size-full items-center justify-center rounded-full bg-white text-ink">

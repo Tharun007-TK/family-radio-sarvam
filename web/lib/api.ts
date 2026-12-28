@@ -55,6 +55,14 @@ export type Episode = {
   audio_url: string | null; created_at: string;
 };
 export type Joined = { token: string; family: Family; member: Member };
+/** A finished show in the family's list (GET /episodes). Opening one asks for a fresh audio link. */
+export type PastShow = { id: string; language: string; title: string; created_at: string; speakers: string[] };
+
+/** "Mon, 28 Dec" in Indian time, whatever the phone's own time zone. */
+export function showDate(iso: string): string {
+  return new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" })
+    .format(new Date(iso));
+}
 
 // --- the member token: random, kept only on this phone ---
 
