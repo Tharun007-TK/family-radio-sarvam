@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Coil, turnsFor } from "@/components/Coil";
 import { wideTitle } from "@/components/Wide";
 import { InviteBlock } from "@/components/InviteBlock";
@@ -22,9 +22,72 @@ const BANDS = [
   { bg: "bg-ink text-white", coil: "#ffffff" },
 ];
 
+/** Edit my own name and phone number. The person who started the family can rename it too. */
+function EditDetails({ me, done }: { me: Me; done: (saved: boolean) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const isCreator = me.family.creator_id === me.member.id;
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const form = new FormData(event.currentTarget);
+    try {
+      await api("/me", {
+        method: "PATCH",
+        json: {
+          name: form.get("name"), language: me.member.language,
+          phone: String(form.get("phone") || "").trim() || null, // empty removes the number
+        },
+      });
+      const familyName = String(form.get("family_name") ?? "").trim();
+      if (isCreator && familyName && familyName !== me.family.name) {
+        await api("/family", { method: "PATCH", json: { name: familyName } });
+      }
+      done(true);
+    } catch (e) {
+      setError(e instanceof OfflineError ? "No signal, so nothing was saved. Please try again when you're online." : (e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="flex flex-1 flex-col bg-white text-ink">
+      <header className="px-6 pb-[18px] pt-5 md:px-[5%] md:pt-7">
+        <TextLink onClick={() => done(false)}>Back</TextLink>
+        <h1 className="mt-2 text-[46px] font-semibold leading-[0.95] tracking-[-0.04em]">Your details</h1>
+      </header>
+      <form onSubmit={save} aria-busy={busy} className="flex flex-1 flex-col gap-4 px-6 pb-7 md:max-w-[560px] md:px-[5%]">
+        <fieldset disabled={busy} className="contents">
+          <Field label="Your name">
+            <input name="name" required maxLength={40} defaultValue={me.member.name} autoComplete="given-name" className={inputClass} />
+          </Field>
+          <Field label="Phone number, if you want calls" hint="Only your family sees it. Leave it empty to remove it.">
+            <input name="phone" type="tel" inputMode="tel" maxLength={20} defaultValue={me.member.phone ?? ""} autoComplete="tel" className={inputClass} />
+          </Field>
+          {isCreator && (
+            <Field label="Family name" hint="You started this family, so you can rename it.">
+              <input name="family_name" required maxLength={60} defaultValue={me.family.name} autoComplete="off" className={inputClass} />
+            </Field>
+          )}
+        </fieldset>
+        <p className="text-[17px] leading-[1.4]">Past shows stay as they were.</p>
+        <ErrorText message={error} />
+        <div className="mt-auto md:mt-2">
+          <Button type="submit" tone="ink" aria-disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
+        </div>
+      </form>
+    </main>
+  );
+}
+
 function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
   const router = useRouter();
   const [inviting, setInviting] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [languageError, setLanguageError] = useState<string | null>(null);
   const [listenIn, setListen] = useState<ShowLanguage>(() => getListenIn(me.member.language));
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +98,22 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
   const heading = wideTitle(52, 0.95);
 
   if (inviting) return <InviteBlock family={me.family} />;
+  if (editing) {
+    return <EditDetails me={me} done={async (saved) => { if (saved) await reload(); setEditing(false); }} />;
+  }
+
+  async function changeLanguage(code: ShowLanguage) {
+    // Shows on this phone start in this language straight away; it is also saved to your details.
+    setListen(code);
+    setListenIn(code);
+    setLanguageError(null);
+    try {
+      await api("/me", { method: "PATCH", json: { name: me.member.name, language: code, phone: me.member.phone } });
+      await reload();
+    } catch {
+      setLanguageError("Saved on this phone only, because we couldn't reach the radio. Please choose it again when you're online.");
+    }
+  }
 
   async function eraseEverything() {
     setErase("working");
@@ -136,19 +215,17 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
       <section className="mt-auto flex flex-col gap-[18px] px-6 pb-6 pt-8 md:col-start-2 md:row-span-3 md:row-start-1 md:mt-0 md:justify-center md:px-[10%] md:py-14">
         <Button onClick={() => setInviting(true)}>Invite someone</Button>
 
-        <Field label="I listen in" hint="Shows on this phone start in this language. You can switch on the show too.">
+        <Field label="I listen in" hint="Shows start in this language. You can switch on the show too.">
           <select value={listenIn} className={inputClass}
-            onChange={(e) => {
-              const code = e.target.value as ShowLanguage;
-              setListen(code);
-              setListenIn(code);
-            }}>
+            onChange={(e) => changeLanguage(e.target.value as ShowLanguage)}>
             {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
           </select>
         </Field>
 
+        <ErrorText message={languageError} />
         <ErrorText message={error} />
         <div className="flex flex-col items-start">
+          <TextLink onClick={() => setEditing(true)}>Edit my details</TextLink>
           {myNotes.length > 0 && (
             <TextLink onClick={() => { if (!deleting) deleteMyNotes(); }}>
               {deleting ? "Deleting…" : myNotes.length > 1 ? "Delete my notes from today" : "Delete my note from today"}

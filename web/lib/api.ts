@@ -26,7 +26,7 @@ export function languageName(code: string | null | undefined): string {
 // --- types: the shapes the API returns ---
 
 export type Member = { id: string; name: string; language: string; phone: string | null };
-export type Family = { id: string; name: string; invite_code: string };
+export type Family = { id: string; name: string; invite_code: string; creator_id?: string | null };
 export type Note = {
   id: string; member_id: string; member_name: string; duration: number;
   transcript: string; spoken_language: string; created_at: string;

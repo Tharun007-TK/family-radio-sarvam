@@ -45,7 +45,17 @@ class SupabaseStore:
         return rows[0] if rows else None
 
     def list_members(self, family_id: str) -> list[dict]:
-        return self.db.table("members").select("*").eq("family_id", family_id).order("created_at").execute().data
+        """Oldest first. The first member is the one who started the family (see family_creator_id)."""
+        return (
+            self.db.table("members").select("*").eq("family_id", family_id).order("created_at").order("id")
+            .execute().data
+        )
+
+    def update_member(self, member_id: str, fields: dict) -> dict:
+        return self.db.table("members").update(fields).eq("id", member_id).execute().data[0]
+
+    def update_family(self, family_id: str, fields: dict) -> dict:
+        return self.db.table("families").update(fields).eq("id", family_id).execute().data[0]
 
     def delete_member(self, member_id: str) -> None:
         self.db.table("members").delete().eq("id", member_id).execute()

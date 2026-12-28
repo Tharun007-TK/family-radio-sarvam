@@ -82,6 +82,18 @@ class JoinFamily(MemberDetails):
     invite_code: str = Field(min_length=1, max_length=40)
 
 
+class FamilyName(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Please give your family a name.")
+        return value
+
+
 class NewEpisode(BaseModel):
     language: str
 
@@ -144,6 +156,13 @@ def check_daily_budget(store) -> None:
 
 def public_family(family: dict) -> dict:
     return {"id": family["id"], "name": family["name"], "invite_code": family["invite_code"]}
+
+
+def family_creator_id(members: list[dict]) -> str | None:
+    """The person who started the family is its first member: the family and that member are made
+    together, before anyone else can join. If they leave, the earliest remaining member takes over.
+    So no column is needed, and the family can always be renamed by someone."""
+    return members[0]["id"] if members else None
 
 
 def public_member(member: dict) -> dict:
@@ -281,10 +300,30 @@ def me(request: Request, member: dict = Depends(current_member)) -> dict:
     notes = store.list_notes_since(member["family_id"], today_start_utc())
     return {
         "member": public_member(member),
-        "family": public_family(family),
+        "family": {**public_family(family), "creator_id": family_creator_id(members)},
         "members": [public_member(m) for m in members],
         "notes": [public_note(n, names.get(n["member_id"], "")) for n in notes],
     }
+
+
+@router.patch("/me")
+def edit_me(body: MemberDetails, request: Request, member: dict = Depends(current_member)) -> dict:
+    """My own name, listening language and phone number (empty removes it). There is no member id
+    in the request: this can only ever change the person asking. Past shows keep the name they had."""
+    updated = get_store(request).update_member(
+        member["id"], {"name": body.name, "language": body.language, "phone": body.phone})
+    return {"member": public_member(updated)}
+
+
+@router.patch("/family")
+def rename_family(body: FamilyName, request: Request, member: dict = Depends(current_member)) -> dict:
+    store = get_store(request)
+    members = store.list_members(member["family_id"])
+    creator = family_creator_id(members)
+    if member["id"] != creator:
+        raise HTTPException(403, "Only the person who started the family can rename it.")
+    family = store.update_family(member["family_id"], {"name": body.name})
+    return {"family": {**public_family(family), "creator_id": creator}}
 
 
 @router.delete("/me", status_code=204)
@@ -492,7 +531,7 @@ def create_app(store=None, sarvam_factory=None) -> FastAPI:
     app.state.family_limiter = RateLimiter(config.FAMILIES_PER_IP_PER_HOUR, 60 * 60)
     app.add_middleware(
         CORSMiddleware, allow_origins=config.WEB_ORIGINS,
-        allow_methods=["GET", "POST", "DELETE"], allow_headers=["Authorization", "Content-Type"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type"],
     )
     app.include_router(router)
     return app

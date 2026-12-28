@@ -47,7 +47,15 @@ class FakeStore:
 
     def list_members(self, family_id):
         rows = [dict(m) for m in self.members.values() if m["family_id"] == family_id]
-        return sorted(rows, key=lambda m: m["created_at"])
+        return sorted(rows, key=lambda m: (m["created_at"], m["id"]))
+
+    def update_member(self, member_id, fields):
+        self.members[member_id].update(fields)
+        return dict(self.members[member_id])
+
+    def update_family(self, family_id, fields):
+        self.families[family_id].update(fields)
+        return dict(self.families[family_id])
 
     def delete_member(self, member_id):
         self.members.pop(member_id, None)
