@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneField, phoneFrom } from "@/components/PhoneField";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -48,7 +49,7 @@ export default function CreateFamily() {
         method: "POST",
         json: {
           family_name: form.get("family_name"), name: form.get("name"), language,
-          phone: String(form.get("phone") || "").trim() || null,
+          phone: phoneFrom(form),
           request_id: requestId.current,
         },
       }, setSlow);
@@ -116,9 +117,7 @@ export default function CreateFamily() {
               {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
             </select>
           </Field>
-          <Field label="Phone number, if you want calls" hint="Only your family sees it.">
-            <input name="phone" type="tel" inputMode="tel" maxLength={20} autoComplete="tel" className={inputClass} />
-          </Field>
+          <PhoneField label="Phone number, if you want calls" hint="Only your family sees it. Change +91 if your number is from another country." />
           </fieldset>
           <ErrorText message={error} />
           {/* Phone: the waking line sits above the button, which stays put at the bottom. */}

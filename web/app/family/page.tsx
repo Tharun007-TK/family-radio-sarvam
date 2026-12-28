@@ -6,12 +6,13 @@ import { Coil, turnsFor } from "@/components/Coil";
 import { wideTitle } from "@/components/Wide";
 import { InviteBlock } from "@/components/InviteBlock";
 import { PastShows } from "@/components/PastShows";
+import { PhoneField, phoneFrom } from "@/components/PhoneField";
 import { MeGate } from "@/components/MeGate";
 import { Phone } from "@/components/Phone";
 import { StateScreen } from "@/components/StateScreen";
 import { Button, ButtonLink, ErrorText, Field, TextLink, inputClass } from "@/components/ui";
 import {
-  LANGUAGES, OfflineError, api, clearToken, getListenIn, languageName, remindLink, setListenIn,
+  LANGUAGES, OfflineError, api, clearToken, getListenIn, hasCountryCode, languageName, remindLink, setListenIn,
   type Me, type ShowLanguage,
 } from "@/lib/api";
 
@@ -21,6 +22,43 @@ const BANDS = [
   { bg: "bg-lotus text-ink", coil: "#16120e" },
   { bg: "bg-ink text-white", coil: "#ffffff" },
 ];
+
+/**
+ * Numbers saved before 28 December may have no country code. We never add one ourselves: the owner
+ * confirms it here. Until then, Call now still works but WhatsApp is hidden.
+ */
+function ConfirmCountry({ me, reload }: { me: Me; reload: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/me", { method: "PATCH", json: { phone: phoneFrom(new FormData(event.currentTarget)) } });
+      await reload();
+    } catch (e) {
+      setError(e instanceof OfflineError ? "No signal, so nothing was saved. Please try again when you're online." : (e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} aria-busy={busy} className="flex flex-col gap-4 border-l-4 border-peacock bg-white pl-4">
+      <p className="text-[19px] font-semibold leading-[1.3]">Which country is your number from?</p>
+      <p className="text-[17px] leading-[1.4]">
+        Your number was saved without a country code. Family can still call you; with the code they can also message you on WhatsApp.
+      </p>
+      <fieldset disabled={busy} className="contents">
+        <PhoneField label="Your number" defaultNumber={me.member.phone ?? ""} />
+      </fieldset>
+      <ErrorText message={error} />
+      <Button type="submit" tone="ink" aria-disabled={busy}>{busy ? "Saving…" : "Save my number"}</Button>
+    </form>
+  );
+}
 
 /** Edit my own name and phone number. The person who started the family can rename it too. */
 function EditDetails({ me, done }: { me: Me; done: (saved: boolean) => void }) {
@@ -35,13 +73,8 @@ function EditDetails({ me, done }: { me: Me; done: (saved: boolean) => void }) {
     setError(null);
     const form = new FormData(event.currentTarget);
     try {
-      await api("/me", {
-        method: "PATCH",
-        json: {
-          name: form.get("name"), language: me.member.language,
-          phone: String(form.get("phone") || "").trim() || null, // empty removes the number
-        },
-      });
+      // Only the fields on this form; an empty number box removes the number.
+      await api("/me", { method: "PATCH", json: { name: form.get("name"), phone: phoneFrom(form) } });
       const familyName = String(form.get("family_name") ?? "").trim();
       if (isCreator && familyName && familyName !== me.family.name) {
         await api("/family", { method: "PATCH", json: { name: familyName } });
@@ -64,9 +97,8 @@ function EditDetails({ me, done }: { me: Me; done: (saved: boolean) => void }) {
           <Field label="Your name">
             <input name="name" required maxLength={40} defaultValue={me.member.name} autoComplete="given-name" className={inputClass} />
           </Field>
-          <Field label="Phone number, if you want calls" hint="Only your family sees it. Leave it empty to remove it.">
-            <input name="phone" type="tel" inputMode="tel" maxLength={20} defaultValue={me.member.phone ?? ""} autoComplete="tel" className={inputClass} />
-          </Field>
+          <PhoneField label="Phone number, if you want calls" defaultNumber={me.member.phone ?? ""}
+            hint="Only your family sees it. Leave the number empty to remove it." />
           {isCreator && (
             <Field label="Family name" hint="You started this family, so you can rename it.">
               <input name="family_name" required maxLength={60} defaultValue={me.family.name} autoComplete="off" className={inputClass} />
@@ -109,7 +141,7 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
     setListenIn(code);
     setLanguageError(null);
     try {
-      await api("/me", { method: "PATCH", json: { name: me.member.name, language: code, phone: me.member.phone } });
+      await api("/me", { method: "PATCH", json: { language: code } });
       await reload();
     } catch {
       setLanguageError("Saved on this phone only, because we couldn't reach the radio. Please choose it again when you're online.");
@@ -224,6 +256,7 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
       </ul>
 
       <section className="mt-auto flex flex-col gap-[18px] px-6 pb-6 pt-8 md:col-start-2 md:row-span-3 md:row-start-1 md:mt-0 md:justify-center md:px-[10%] md:py-14">
+        {me.member.phone && !hasCountryCode(me.member.phone) && <ConfirmCountry me={me} reload={reload} />}
         <Button onClick={() => setInviting(true)}>Invite someone</Button>
 
         <Field label="I listen in" hint="Shows start in this language. You can switch on the show too.">

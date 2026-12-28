@@ -236,6 +236,28 @@ export function whatsappLink(family: Family): string {
  * ready; the person sending still taps Send. A direct chat needs the country code (+91...), so a
  * number without one opens WhatsApp's own contact picker instead: we never guess the country.
  */
+/** True when a saved number has its country code (+91...). Numbers saved before 28 December may not. */
+export function hasCountryCode(phone: string | null | undefined): boolean {
+  return Boolean(phone && phone.trim().startsWith("+"));
+}
+
+/** Opens the phone's dialler. Works for older numbers without a country code too. */
+export function callHref(phone: string): string {
+  return `tel:${phone.replace(/[^\d+]/g, "")}`;
+}
+
+/** Opens a WhatsApp chat with this number, with nothing typed and nothing sent. Needs the country code. */
+export function whatsappChat(phone: string): string {
+  return `https://wa.me/${phone.replace(/\D/g, "")}`;
+}
+
+/** For someone with no number saved: WhatsApp opens its contact picker with a kind note to send yourself. */
+export function addNumberReminder(member: Member, familyName: string): string {
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const text = `Hi ${member.name}, I heard you on ${familyName}'s Family Radio show and wanted to call you. Could you add your phone number in Family Radio? Open Family, then Edit my details: ${origin}/family`;
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
 export function remindLink(member: Member, familyName: string): string {
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const text = `Hi ${member.name}, ${familyName} is on Family Radio today. Leave a short voice note so we hear you in today's show: ${origin}/today`;
