@@ -7,8 +7,10 @@ import { useEffect, useRef } from "react";
  * its own step in the browser history, so the phone's Back button closes it instead of leaving the page.
  * `mayClose` is asked first (for example "Throw away your note?"); if it says no, the screen stays.
  * When the app closes the screen itself, its history step is removed again.
+ * Returns `leave()`: call it before a link that replaces the history step with another page. The screen
+ * closes, so it isn't still open when Back brings the page back (Next.js keeps a page's state).
  */
-export function useBackStep(open: boolean, close: () => void, mayClose: () => boolean = () => true) {
+export function useBackStep(open: boolean, close: () => void, mayClose: () => boolean = () => true): () => void {
   const pushed = useRef(false);
   const ignoreNext = useRef(false);
   const latest = useRef({ close, mayClose });
@@ -45,4 +47,9 @@ export function useBackStep(open: boolean, close: () => void, mayClose: () => bo
     window.addEventListener("popstate", onBack);
     return () => window.removeEventListener("popstate", onBack);
   }, []);
+
+  return () => {
+    pushed.current = false; // the link takes over this history step: don't step back
+    latest.current.close();
+  };
 }

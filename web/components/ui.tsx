@@ -33,8 +33,11 @@ export function Button({
 }
 
 export function ButtonLink({
-  tone = "kumkum", href, children, icon = <Arrow />, external = false, replace = false,
-}: { tone?: Tone; href: string; children: ReactNode; icon?: ReactNode; external?: boolean; replace?: boolean }) {
+  tone = "kumkum", href, children, icon = <Arrow />, external = false, replace = false, onClick,
+}: {
+  tone?: Tone; href: string; children: ReactNode; icon?: ReactNode; external?: boolean; replace?: boolean;
+  onClick?: () => void;
+}) {
   const className = `${base} ${tones[tone]}`;
   if (external) {
     return (
@@ -45,15 +48,16 @@ export function ButtonLink({
     );
   }
   return (
-    <Link href={href} replace={replace} className={className}>
+    <Link href={href} replace={replace} onClick={onClick} className={className}>
       <span>{children}</span>
       {icon}
     </Link>
   );
 }
 
-export function TextLink({ href, children, onClick, replace = false }: {
+export function TextLink({ href, children, onClick, replace = false, onNavigate }: {
   href?: string; children: ReactNode; onClick?: () => void; replace?: boolean;
+  onNavigate?: () => void; // a link (with href) that should also run something as it is followed
 }) {
   const className = "inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4";
   if (onClick) {
@@ -64,7 +68,7 @@ export function TextLink({ href, children, onClick, replace = false }: {
     );
   }
   return (
-    <Link href={href ?? "/"} replace={replace} className={className}>
+    <Link href={href ?? "/"} replace={replace} onClick={onNavigate} className={className}>
       {children}
     </Link>
   );

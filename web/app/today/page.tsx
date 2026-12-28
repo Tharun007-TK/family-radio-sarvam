@@ -89,7 +89,7 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
   const setRecording = (on: boolean) => setOverlay(on ? "recording" : null);
   const unsent = useRef(false); // the recorder holds a note that hasn't been sent
   const onUnsent = useCallback((u: boolean) => { unsent.current = u; }, []);
-  useBackStep(overlay !== null, () => setOverlay(null), () => !unsent.current || window.confirm(THROW_AWAY_QUESTION));
+  const leave = useBackStep(overlay !== null, () => setOverlay(null), () => !unsent.current || window.confirm(THROW_AWAY_QUESTION));
   useEffect(() => forgetRecordOnArrival(), []);
   const speakers = speakersOf(me);
   const iSpoke = speakers.some((s) => s.id === me.member.id);
@@ -117,9 +117,9 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
         <StateScreen look="turmeric" title="You're on today's show."
           actions={<>
             {/* replace: this screen's history step becomes the show, so Back from the show returns to Today. */}
-            <ButtonLink tone="ink" href="/show" replace icon={<PlayIcon />}>Listen now</ButtonLink>
+            <ButtonLink tone="ink" href="/show" replace onClick={leave} icon={<PlayIcon />}>Listen now</ButtonLink>
             <div className="flex flex-col items-start">
-              {alone && <TextLink href="/family?invite=1" replace>Invite your family</TextLink>}
+              {alone && <TextLink href="/family?invite=1" replace onNavigate={leave}>Invite your family</TextLink>}
               <TextLink onClick={() => setOverlay(null)}>Back to today</TextLink>
             </div>
           </>}>
