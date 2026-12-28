@@ -9,10 +9,11 @@ import { Phone } from "@/components/Phone";
 import { WideCoil, wideTitle } from "@/components/Wide";
 import { PauseIcon, PlayIcon } from "@/components/Recorder";
 import { StateScreen } from "@/components/StateScreen";
-import { Button, ButtonLink, TextLink, Waking } from "@/components/ui";
+import { Arrow, Button, ButtonLink, TextLink, Waking } from "@/components/ui";
 import { COLORS, dp, lp } from "@/lib/design";
 import {
-  ApiError, LANGUAGES, OfflineError, api, getLastShow, getListenIn, languageName, setLastShow, showDate,
+  ApiError, LANGUAGES, OfflineError, addNumberReminder, api, callHref, getLastShow, getListenIn, hasCountryCode,
+  languageName, setLastShow, showDate, whatsappChat,
   type Episode, type Me, type Member, type ShowLanguage, type TimelinePart,
 } from "@/lib/api";
 
@@ -341,7 +342,14 @@ function Ready({ me, episode, autoPlay, past, language, focusDial, onLanguage, o
     <>
       {past ? <Link href="/family#past-shows" className={linkClass}>Past shows</Link>
         : <Link href="/today" className={linkClass}>Today</Link>}
-      {showCall && <button type="button" onClick={onCall} className={linkClass}>Who to call</button>}
+      {/* Red means call. A clear button, not a link: it's the point of the show. */}
+      {showCall && (
+        <button type="button" onClick={onCall}
+          className="inline-flex min-h-[48px] items-center gap-2 bg-kumkum px-4 text-[17px] font-semibold text-white">
+          <PhoneIcon className="size-5" />
+          Who to call
+        </button>
+      )}
     </>
   );
   const dial = (variant: "phone" | "laptop", at: CSSProperties) => (
@@ -410,6 +418,36 @@ function partOfDay(iso: string): string {
   return hour < 12 ? "this morning" : hour < 17 ? "this afternoon" : "this evening";
 }
 
+function PhoneIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinejoin="round">
+      <path d="M5 3h4l2 5-2.5 1.8a12 12 0 0 0 5.7 5.7L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z" />
+    </svg>
+  );
+}
+
+/** From 768 px: the number in full with a Copy button. */
+function CopyNumber({ phone }: { phone: string }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(phone);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return (
+    <div className="hidden items-center justify-between gap-4 md:flex">
+      <span className="text-[22px] font-semibold tracking-[0.01em]">{phone}</span>
+      <button type="button" onClick={copy}
+        className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </div>
+  );
+}
+
 function CallScreen({ me, episode }: { me: Me; episode: Episode }) {
   const caller = episode.call_member as Member;
   const reason = episode.script?.call_reason;
@@ -448,15 +486,34 @@ function CallScreen({ me, episode }: { me: Me; episode: Episode }) {
           </div>
         )}
         {caller.phone ? (
-          <a href={`tel:${caller.phone.replace(/[^\d+]/g, "")}`}
-            className="flex min-h-[76px] items-center justify-between bg-kumkum px-[22px] text-2xl font-semibold text-white">
-            <span>Call now</span>
-            <svg viewBox="0 0 24 24" className="size-7" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinejoin="round">
-              <path d="M5 3h4l2 5-2.5 1.8a12 12 0 0 0 5.7 5.7L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z" />
-            </svg>
-          </a>
+          <>
+            <a href={callHref(caller.phone)}
+              className="flex min-h-[76px] items-center justify-between bg-kumkum px-[22px] text-2xl font-semibold text-white">
+              <span>Call now</span>
+              <PhoneIcon className="size-7" />
+            </a>
+            {/* WhatsApp needs the country code. An older number without one keeps Call now only. */}
+            {hasCountryCode(caller.phone) && (
+              <a href={whatsappChat(caller.phone)} target="_blank" rel="noopener noreferrer"
+                className="flex min-h-[64px] items-center justify-between bg-ink px-[22px] text-[22px] font-semibold text-white">
+                <span>WhatsApp</span>
+                <Arrow />
+              </a>
+            )}
+            {/* A laptop usually can't dial, so the number is there to read or copy. */}
+            <CopyNumber phone={caller.phone} />
+          </>
         ) : (
-          <p className="text-[19px] leading-[1.4]">{caller.name} hasn&apos;t added a phone number to Family Radio yet.</p>
+          <>
+            <p className="text-[19px] leading-[1.4]">
+              {caller.name} hasn&apos;t added a phone number yet. You could send them a little note asking for it.
+            </p>
+            <a href={addNumberReminder(caller, me.family.name)} target="_blank" rel="noopener noreferrer"
+              className="flex min-h-[64px] items-center justify-between bg-ink px-[22px] text-[22px] font-semibold text-white">
+              <span>Send {caller.name} a reminder</span>
+              <Arrow />
+            </a>
+          </>
         )}
         <Link href="/today" className="inline-flex min-h-[44px] items-center self-center text-[17px] font-semibold underline underline-offset-4 md:self-start">
           Not now
