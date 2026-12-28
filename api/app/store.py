@@ -44,6 +44,29 @@ class SupabaseStore:
         rows = self.db.table("members").select("*").eq("token_hash", token_hash).execute().data
         return rows[0] if rows else None
 
+    def get_member_by_account(self, family_id: str, account_id: str) -> dict | None:
+        rows = (self.db.table("members").select("*").eq("family_id", family_id).eq("auth_user_id", account_id)
+                .execute().data)
+        return rows[0] if rows else None
+
+    def list_members_by_account(self, account_id: str) -> list[dict]:
+        return (self.db.table("members").select("*").eq("auth_user_id", account_id).order("created_at").order("id")
+                .execute().data)
+
+    def link_member(self, member_id: str, account_id: str) -> dict | None:
+        """Only while the member is still unlinked. None if someone else won, or the account already
+        has a place in that family (the unique index refuses it)."""
+        try:
+            rows = (self.db.table("members").update({"auth_user_id": account_id}).eq("id", member_id)
+                    .is_("auth_user_id", "null").execute().data)
+        except Exception:  # unique index members_family_account
+            return None
+        return rows[0] if rows else None
+
+    def delete_account(self, account_id: str) -> None:
+        """The Supabase Auth user (email and name from Google). Needs the secret key, so server only."""
+        self.db.auth.admin.delete_user(account_id)
+
     def list_members(self, family_id: str) -> list[dict]:
         """Oldest first. The first member is the one who started the family (see family_creator_id)."""
         return (

@@ -3,6 +3,11 @@
 Who is asking: every request after joining sends `Authorization: Bearer <token>`. We look up the
 member by the token's hash, and every note, episode and audio link is checked against that
 member's family. Another family's things answer "not found", the same as things that don't exist.
+
+Someone signed in with Google (optional) sends their Supabase sign-in token instead, plus
+`X-Family-Id`: which of their families to open. We check the sign-in token ourselves (app/accounts.py)
+and then look for the member of that family who is linked to that account. The browser picks the
+family; only the database says whether the account belongs to it.
 """
 
 import hashlib
@@ -20,6 +25,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, field_validator
 
 from app import audio, config
+from app.accounts import SIGNED_OUT_MESSAGE, AccountError, AccountTokens, looks_like_account_token
 from app.jobs import RESTART_MESSAGE, STALE_MINUTES, run_episode_job
 from app.security import RateLimiter, SignupMemory, hash_token, new_invite_code, new_token, normalise_invite_code, today_start_utc
 from app.transcribe import transcribe_note
@@ -149,13 +155,69 @@ def get_store(request: Request):
     return request.app.state.store
 
 
-def current_member(request: Request, authorization: str | None = Header(default=None)) -> dict:
+GUEST_MESSAGE = "Please join your family again from your invite link."
+
+
+def bearer(authorization: str | None) -> str | None:
     if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(401, "Please join your family again from your invite link.")
-    member = get_store(request).get_member_by_token_hash(hash_token(authorization.removeprefix("Bearer ").strip()))
+        return None
+    return authorization.removeprefix("Bearer ").strip() or None
+
+
+def account_id_from(request: Request, token: str | None) -> str:
+    """The account id inside a sign-in token we have checked ourselves. Never one the browser sends."""
+    if not token:
+        raise HTTPException(401, SIGNED_OUT_MESSAGE)
+    try:
+        return request.app.state.account_tokens.account_id(token)
+    except AccountError as e:
+        raise HTTPException(401, SIGNED_OUT_MESSAGE) from e
+
+
+def current_member(request: Request, authorization: str | None = Header(default=None),
+                   x_family_id: str | None = Header(default=None)) -> dict:
+    token = bearer(authorization)
+    if token and looks_like_account_token(token):
+        account_id = account_id_from(request, token)
+        if not x_family_id or not valid_uuid(x_family_id):
+            raise HTTPException(400, "Please choose your family again from My families.")
+        member = get_store(request).get_member_by_account(x_family_id, account_id)
+        if member is None:  # not their family, or a family that is gone
+            raise HTTPException(403, "This Google account isn't saved to that family.")
+        return member
+    member = get_store(request).get_member_by_token_hash(hash_token(token)) if token else None
     if member is None:
-        raise HTTPException(401, "Please join your family again from your invite link.")
+        raise HTTPException(401, GUEST_MESSAGE)
     return member
+
+
+def current_account(request: Request, authorization: str | None = Header(default=None)) -> str:
+    """Routes for the account itself (My families) take only a sign-in token."""
+    token = bearer(authorization)
+    if not token or not looks_like_account_token(token):
+        raise HTTPException(401, SIGNED_OUT_MESSAGE)
+    return account_id_from(request, token)
+
+
+def optional_account(request: Request, x_account_token: str | None = Header(default=None)) -> str | None:
+    """Create and Join: someone already signed in has the new family saved to their account at once."""
+    return account_id_from(request, x_account_token) if x_account_token else None
+
+
+def link_to_account(store, member: dict, account_id: str) -> dict:
+    """Link a member to an account. A member already linked to an account stays with it, and an account
+    gets one place in each family. The database enforces the second rule too (a unique index), and
+    the update only happens while the member is still unlinked, so two requests at once can't both win."""
+    if member.get("auth_user_id") == account_id:
+        return member
+    if member.get("auth_user_id"):
+        raise HTTPException(409, "This family member is already saved to another Google account.")
+    if store.get_member_by_account(member["family_id"], account_id):
+        raise HTTPException(409, "This Google account already has a place in this family.")
+    linked = store.link_member(member["id"], account_id)
+    if linked is None:
+        raise HTTPException(409, "This family member is already saved to another Google account.")
+    return linked
 
 
 def client_ip(request: Request) -> str:
@@ -205,6 +267,11 @@ def family_creator_id(members: list[dict]) -> str | None:
 
 def public_member(member: dict) -> dict:
     return {"id": member["id"], "name": member["name"], "language": member["language"], "phone": member["phone"]}
+
+
+def my_member(member: dict) -> dict:
+    """What I see about myself: also whether I'm saved to a Google account. Never the account id."""
+    return {**public_member(member), "linked": bool(member.get("auth_user_id"))}
 
 
 def public_note(note: dict, member_name: str) -> dict:
@@ -297,7 +364,7 @@ def health() -> dict:
 
 
 @router.post("/families", status_code=201)
-def create_family(body: NewFamily, request: Request) -> dict:
+def create_family(body: NewFamily, request: Request, account_id: str | None = Depends(optional_account)) -> dict:
     store = get_store(request)
     ip = client_ip(request)
 
@@ -309,7 +376,9 @@ def create_family(body: NewFamily, request: Request) -> dict:
         family = store.create_family(body.family_name, new_invite_code())
         token = new_token()
         member = store.create_member(family["id"], body.name, body.language, body.phone, hash_token(token))
-        return {"token": token, "family": public_family(family), "member": public_member(member)}
+        if account_id:
+            member = link_to_account(store, member, account_id)
+        return {"token": token, "family": public_family(family), "member": my_member(member)}
 
     if body.request_id is None:
         return make()
@@ -317,16 +386,20 @@ def create_family(body: NewFamily, request: Request) -> dict:
 
 
 @router.post("/families/join", status_code=201)
-def join_family(body: JoinFamily, request: Request) -> dict:
+def join_family(body: JoinFamily, request: Request, account_id: str | None = Depends(optional_account)) -> dict:
     if not request.app.state.join_limiter.allow(client_ip(request)):
         raise HTTPException(429, "Too many tries. Please wait 15 minutes and try again.")
     store = get_store(request)
     family = store.get_family_by_invite(normalise_invite_code(body.invite_code))
     if family is None:
         raise HTTPException(404, "That invite code doesn't match a family. Please check it and try again.")
+    if account_id and store.get_member_by_account(family["id"], account_id):
+        raise HTTPException(409, "You're already in this family. Open it from My families.")
     token = new_token()
     member = store.create_member(family["id"], body.name, body.language, body.phone, hash_token(token))
-    return {"token": token, "family": public_family(family), "member": public_member(member)}
+    if account_id:
+        member = link_to_account(store, member, account_id)
+    return {"token": token, "family": public_family(family), "member": my_member(member)}
 
 
 @router.get("/me")
@@ -337,7 +410,7 @@ def me(request: Request, member: dict = Depends(current_member)) -> dict:
     names = {m["id"]: m["name"] for m in members}
     notes = store.list_notes_since(member["family_id"], today_start_utc())
     return {
-        "member": public_member(member),
+        "member": my_member(member),
         "family": {**public_family(family), "creator_id": family_creator_id(members)},
         "members": [public_member(m) for m in members],
         "notes": [public_note(n, names.get(n["member_id"], "")) for n in notes],
@@ -351,7 +424,7 @@ def edit_me(body: MemberEdit, request: Request, member: dict = Depends(current_m
     Past shows keep the name they had."""
     fields = {key: getattr(body, key) for key in body.model_fields_set & {"name", "language", "phone"}}
     updated = get_store(request).update_member(member["id"], fields) if fields else member
-    return {"member": public_member(updated)}
+    return {"member": my_member(updated)}
 
 
 @router.patch("/family")
@@ -387,13 +460,47 @@ def replace_invite_code(request: Request, member: dict = Depends(current_member)
 @router.delete("/me", status_code=204)
 def delete_me(request: Request, member: dict = Depends(current_member)) -> Response:
     """Delete everything of mine. Answers 204 only when nothing of this member is left."""
+    store = get_store(request)
     try:
-        erase_member(get_store(request), member)
+        erase_member(store, member)
     except Exception as e:
         log.exception("Delete everything of mine stopped halfway")
         raise HTTPException(503, "We couldn't finish just now, so not everything is deleted yet. "
                                  "Please try again.") from e
+    # The account link went with the member. Once no family is left, the account itself goes too:
+    # its email address and name, which Supabase keeps for Google sign-in.
+    account_id = member.get("auth_user_id")
+    if account_id and not store.list_members_by_account(account_id):
+        try:
+            store.delete_account(account_id)
+        except Exception:
+            log.exception("The Google account record could not be deleted")  # never the id or email
     return Response(status_code=204)
+
+
+@router.get("/account/families")
+def my_families(request: Request, account_id: str = Depends(current_account)) -> dict:
+    """Every family this account is saved to, oldest first. With only a sign-in token: no family id."""
+    store = get_store(request)
+    families = []
+    for member in store.list_members_by_account(account_id):
+        family = store.get_family(member["family_id"])
+        if family:
+            families.append({"family_id": family["id"], "family_name": family["name"], "member_name": member["name"]})
+    return {"families": families}
+
+
+@router.post("/account/link")
+def link_account(request: Request, authorization: str | None = Header(default=None),
+                 x_account_token: str | None = Header(default=None)) -> dict:
+    """Save this device's family to a Google account. Needs both: the guest token (who I am in the
+    family) and the sign-in token (which account). Neither id comes from the browser as plain data."""
+    token = bearer(authorization)
+    member = get_store(request).get_member_by_token_hash(hash_token(token)) if token and not looks_like_account_token(token) else None
+    if member is None:
+        raise HTTPException(401, GUEST_MESSAGE)
+    account_id = account_id_from(request, x_account_token)
+    return {"member": my_member(link_to_account(get_store(request), member, account_id))}
 
 
 @router.post("/notes", status_code=201)
@@ -559,8 +666,9 @@ def real_or_fake_sarvam():
     return lambda on_cost: SarvamClient(on_cost=on_cost)
 
 
-def create_app(store=None, sarvam_factory=None) -> FastAPI:
-    """Tests pass a FakeStore and a FakeSarvam factory. The real server builds Supabase and Sarvam at startup."""
+def create_app(store=None, sarvam_factory=None, account_tokens=None) -> FastAPI:
+    """Tests pass a FakeStore, a FakeSarvam factory and a test key for sign-in tokens.
+    The real server builds Supabase and Sarvam at startup."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -584,12 +692,14 @@ def create_app(store=None, sarvam_factory=None) -> FastAPI:
     app = FastAPI(title="Family Radio API", lifespan=lifespan)
     app.state.store = store
     app.state.sarvam_factory = sarvam_factory
+    # Fetches the project's public key only when the first sign-in token arrives, then caches it.
+    app.state.account_tokens = account_tokens or AccountTokens(config.SUPABASE_URL or "https://not-configured.invalid")
     app.state.join_limiter = RateLimiter(config.JOIN_ATTEMPTS_PER_WINDOW, config.JOIN_WINDOW_SECONDS)
     app.state.signups = SignupMemory()
     app.state.family_limiter = RateLimiter(config.FAMILIES_PER_IP_PER_HOUR, 60 * 60)
     app.add_middleware(
         CORSMiddleware, allow_origins=config.WEB_ORIGINS,
-        allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type", "X-Family-Id", "X-Account-Token"],
     )
     app.include_router(router)
     return app

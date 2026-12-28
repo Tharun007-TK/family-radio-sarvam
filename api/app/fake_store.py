@@ -17,6 +17,7 @@ class FakeStore:
         self.episodes: dict[str, dict] = {}
         self.costs: list[dict] = []
         self.files: dict[str, bytes] = {}
+        self.deleted_accounts: list[str] = []
         self._lock = threading.Lock()
 
     def _new(self, table: dict, row: dict) -> dict:
@@ -44,6 +45,31 @@ class FakeStore:
 
     def get_member_by_token_hash(self, token_hash):
         return next((dict(m) for m in self.members.values() if m["token_hash"] == token_hash), None)
+
+    def get_member_by_account(self, family_id, account_id):
+        return next((dict(m) for m in self.members.values()
+                     if m["family_id"] == family_id and m.get("auth_user_id") == account_id), None)
+
+    def list_members_by_account(self, account_id):
+        rows = [dict(m) for m in self.members.values() if m.get("auth_user_id") == account_id]
+        return sorted(rows, key=lambda m: (m["created_at"], m["id"]))
+
+    def link_member(self, member_id, account_id):
+        with self._lock:
+            member = self.members.get(member_id)
+            if not member or member.get("auth_user_id"):
+                return None
+            if self.get_member_by_account(member["family_id"], account_id):  # like the unique index
+                return None
+            member["auth_user_id"] = account_id
+            return dict(member)
+
+    def delete_account(self, account_id):
+        # Like the database: deleting the account clears its links (on delete set null).
+        self.deleted_accounts.append(account_id)
+        for m in self.members.values():
+            if m.get("auth_user_id") == account_id:
+                m["auth_user_id"] = None
 
     def list_members(self, family_id):
         rows = [dict(m) for m in self.members.values() if m["family_id"] == family_id]
