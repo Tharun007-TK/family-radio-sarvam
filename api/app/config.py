@@ -99,9 +99,8 @@ JOIN_WINDOW_SECONDS = 15 * 60
 # New families per network address per hour. Generous, because a home, office or campus shares one
 # address. It slows down throwaway families; DAILY_RUPEE_LIMIT is what caps the credits.
 FAMILIES_PER_IP_PER_HOUR = int(os.getenv("FAMILIES_PER_IP_PER_HOUR", "10"))
-# OFF for now. On 28 December a live check showed the last X-Forwarded-For entry is Render's proxy,
-# not the visitor, so this limit would be shared by everyone. Turn it on only once client_ip is fixed.
-FAMILY_LIMIT_ON = os.getenv("FAMILY_LIMIT_ON", "").strip().lower() in ("1", "true", "yes")
+# On unless FAMILY_LIMIT_ON is set to 0. It counts by Cloudflare's CF-Connecting-IP (see client_ip).
+FAMILY_LIMIT_ON = os.getenv("FAMILY_LIMIT_ON", "1").strip().lower() in ("1", "true", "yes")
 
 # The web app's address, for CORS. Comma-separated.
 WEB_ORIGINS = [o.strip() for o in os.getenv("WEB_ORIGINS", "http://localhost:3000").split(",") if o.strip()]

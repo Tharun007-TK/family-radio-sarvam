@@ -508,78 +508,104 @@ def test_logs_keep_our_costs_and_errors_but_not_every_database_address(env):
         assert logging.getLogger(ours).isEnabledFor(logging.INFO)
 
 
-# --- the visitor's address (Render appends it to X-Forwarded-For; anything before it can be faked) ---
+# --- the visitor's address ---
+# On Render, Cloudflare sits in front. It sets CF-Connecting-IP to the address that connected to it,
+# replacing any value the visitor sent. X-Forwarded-For arrives as "<anything the visitor sent>,
+# visitor, Cloudflare edge, Render internal", so its last entry is Render's own proxy.
 
-def test_the_visitor_address_is_the_last_forwarded_entry_so_a_faked_one_is_ignored(env):
+VISITOR_A, VISITOR_B = "203.0.113.7", "198.51.100.1"
+
+
+def via_cloudflare(visitor, faked_forwarded=None):
+    """The headers Render passes on for a visitor, optionally with a faked X-Forwarded-For in front."""
+    chain = ([faked_forwarded] if faked_forwarded else []) + [visitor, "172.71.0.1", "10.226.0.1"]
+    return {"cf-connecting-ip": visitor, "x-forwarded-for": ", ".join(chain)}
+
+
+def test_the_visitor_address_comes_from_cloudflare_not_the_forwarded_list(env):
     from app.main import client_ip
 
     class Req:
         def __init__(self, headers):
             self.headers, self.client = headers, None
 
-    assert client_ip(Req({"x-forwarded-for": "6.6.6.6, 203.0.113.7"})) == "203.0.113.7"
-    assert client_ip(Req({"x-forwarded-for": " 203.0.113.7 "})) == "203.0.113.7"
+    assert client_ip(Req(via_cloudflare(VISITOR_A))) == VISITOR_A
+    assert client_ip(Req(via_cloudflare(VISITOR_A, faked_forwarded="6.6.6.6"))) == VISITOR_A
+
+
+def test_two_visitors_do_not_share_the_join_limit(env):
+    for _ in range(config.JOIN_ATTEMPTS_PER_WINDOW):
+        join_from(env, VISITOR_A)
+    assert join_from(env, VISITOR_A).status_code == 429
+    assert join_from(env, VISITOR_B).status_code == 404  # someone else is not blocked
 
 
 def test_faking_the_forwarded_address_does_not_escape_the_join_limit(env):
-    real = "203.0.113.7"
     for i in range(config.JOIN_ATTEMPTS_PER_WINDOW):
-        join_from(env, f"10.0.0.{i}, {real}")
-    assert join_from(env, f"10.9.9.9, {real}").status_code == 429
-    assert join_from(env, "198.51.100.1").status_code == 404  # someone else is not blocked
+        join_from(env, VISITOR_A, faked_forwarded=f"10.0.0.{i}")
+    assert join_from(env, VISITOR_A, faked_forwarded="10.9.9.9").status_code == 429
 
 
 def test_the_address_check_logs_yes_or_no_never_an_address(env, caplog):
     with caplog.at_level("INFO", logger="family_radio.api"):
-        join_from(env, "6.6.6.6, 203.0.113.7", {"cf-connecting-ip": "203.0.113.7", "true-client-ip": "203.0.113.7"})
+        join_from(env, VISITOR_A, faked_forwarded="6.6.6.6")
     line = next(r.getMessage() for r in caplog.records if "visitor address" in r.getMessage())
-    assert "forwarded entries=2" in line and "last matches cf-connecting-ip=yes" in line
-    assert "203.0.113.7" not in caplog.text and "6.6.6.6" not in caplog.text
+    assert "forwarded entries=4" in line and "matches the entry Cloudflare added=yes" in line
+    assert VISITOR_A not in caplog.text and "6.6.6.6" not in caplog.text
 
 
-def join_from(env, forwarded, extra=None):
-    headers = {"x-forwarded-for": forwarded, **(extra or {})}
-    return env.client.post("/families/join", headers=headers,
+def join_from(env, visitor, faked_forwarded=None):
+    return env.client.post("/families/join", headers=via_cloudflare(visitor, faked_forwarded),
                            json={"invite_code": "WRONGCODE99", "name": "Arjun", "language": "ta-IN"})
 
 
 # --- making families: a generous limit per network ---
 
-def create_from(env, forwarded, request_id=None, family="Pickle House"):
+def create_from(env, visitor, request_id=None, family="Pickle House", faked_forwarded=None):
     body = {"family_name": family, "name": "Meera", "language": "en-IN"}
     if request_id:
         body["request_id"] = request_id
-    return env.client.post("/families", headers={"x-forwarded-for": forwarded}, json=body)
+    return env.client.post("/families", headers=via_cloudflare(visitor, faked_forwarded), json=body)
 
 
-def test_making_families_is_limited_per_network_with_a_kind_message(env, monkeypatch):
-    monkeypatch.setattr(config, "FAMILY_LIMIT_ON", True)
+def test_the_family_limit_is_on_by_default():
+    assert config.FAMILY_LIMIT_ON is True
+
+
+def test_making_families_is_limited_per_network_with_a_kind_message(env):
     for _ in range(config.FAMILIES_PER_IP_PER_HOUR):
-        assert create_from(env, "203.0.113.7").status_code == 201
-    r = create_from(env, "203.0.113.7")
+        assert create_from(env, VISITOR_A).status_code == 201
+    r = create_from(env, VISITOR_A)
     assert r.status_code == 429
     assert "try again" in r.json()["detail"] and "network" in r.json()["detail"]
-    assert create_from(env, "198.51.100.1").status_code == 201  # another network is not blocked
+    assert create_from(env, VISITOR_B).status_code == 201  # another network is not blocked
+
+
+def test_faking_the_forwarded_address_does_not_escape_the_family_limit(env):
+    for i in range(config.FAMILIES_PER_IP_PER_HOUR):
+        assert create_from(env, VISITOR_A, faked_forwarded=f"10.0.0.{i}").status_code == 201
+    assert create_from(env, VISITOR_A, faked_forwarded="10.9.9.9").status_code == 429
 
 
 def test_the_family_limit_is_generous_for_people_sharing_one_network():
     assert config.FAMILIES_PER_IP_PER_HOUR >= 10
 
 
-def test_the_same_signup_sent_again_does_not_count_toward_the_family_limit(env, monkeypatch):
-    monkeypatch.setattr(config, "FAMILY_LIMIT_ON", True)
+def test_a_normal_family_is_never_blocked(env):
+    # One person starts a family; everyone else joins from the same home network with the code.
+    family = create_from(env, VISITOR_A).json()
+    for name in ("Arjun", "Paati", "Ravi", "Kavya", "Thatha"):
+        r = env.client.post("/families/join", headers=via_cloudflare(VISITOR_A),
+                            json={"invite_code": family["family"]["invite_code"], "name": name, "language": "ta-IN"})
+        assert r.status_code == 201
+
+
+def test_the_same_signup_sent_again_does_not_count_toward_the_family_limit(env):
     request_id = "a" * 32
     for _ in range(config.FAMILIES_PER_IP_PER_HOUR + 3):
-        assert create_from(env, "203.0.113.7", request_id=request_id).status_code == 201
+        assert create_from(env, VISITOR_A, request_id=request_id).status_code == 201
     assert len(env.store.families) == 1
-    assert create_from(env, "203.0.113.7").status_code == 201  # still room for new families
-
-
-def test_the_family_limit_is_off_until_the_visitor_address_is_fixed(env):
-    # The live server's last forwarded entry is Render's proxy, so the limit would be shared by everyone.
-    assert config.FAMILY_LIMIT_ON is False
-    for _ in range(config.FAMILIES_PER_IP_PER_HOUR + 2):
-        assert create_from(env, "203.0.113.7").status_code == 201
+    assert create_from(env, VISITOR_A).status_code == 201  # still room for new families
 
 
 # --- "Delete everything of mine" ---

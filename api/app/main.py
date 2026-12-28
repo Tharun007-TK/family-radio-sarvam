@@ -223,24 +223,23 @@ def link_to_account(store, member: dict, account_id: str) -> dict:
 
 
 def client_ip(request: Request) -> str:
-    """The visitor's address, for rate limits. Render appends the visitor's address to the end of
-    X-Forwarded-For and keeps whatever the visitor sent before it, so only the last entry can be
-    trusted (render.com/articles/how-to-proxy-analytics-through-your-own-domain)."""
-    forwarded = request.headers.get("x-forwarded-for")
-    if not forwarded:
-        return request.client.host if request.client else "unknown"
-    entries = [e.strip() for e in forwarded.split(",") if e.strip()]
-    last = entries[-1] if entries else "unknown"
+    """The visitor's address, for rate limits. On Render, Cloudflare sits in front of the server and
+    sets CF-Connecting-IP to the address that connected to it, replacing any value the visitor sent.
+    X-Forwarded-For can't be used: its last entry is Render's own proxy, and the visitor can put
+    anything at its start. Without Cloudflare (on a laptop) we use the connection's address."""
+    visitor = (request.headers.get("cf-connecting-ip") or "").strip()
+    forwarded = [e.strip() for e in (request.headers.get("x-forwarded-for") or "").split(",") if e.strip()]
 
-    # A check on the live server that this is the visitor: does it match what Cloudflare (in front of
-    # Render) reports? Only yes or no is logged, never an address.
-    def same(header: str) -> str:
-        value = request.headers.get(header)
-        return "missing" if value is None else ("yes" if value.strip() == last else "no")
+    # A check on the live server: Cloudflare adds the visitor third from the end of X-Forwarded-For
+    # (then its own edge, then Render). "yes" means both agree. Only yes or no is logged, never an address.
+    added_by_cloudflare = forwarded[-3] if len(forwarded) >= 3 else None
+    log.info("visitor address: forwarded entries=%d, cf-connecting-ip=%s, matches the entry Cloudflare added=%s",
+             len(forwarded), "present" if visitor else "missing",
+             "yes" if visitor and visitor == added_by_cloudflare else "no")
 
-    log.info("visitor address: forwarded entries=%d, last matches cf-connecting-ip=%s, true-client-ip=%s",
-             len(entries), same("cf-connecting-ip"), same("true-client-ip"))
-    return last
+    if visitor:
+        return visitor
+    return request.client.host if request.client else "unknown"
 
 
 def valid_uuid(value: str) -> bool:
