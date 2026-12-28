@@ -11,7 +11,7 @@ import { Phone } from "@/components/Phone";
 import { StateScreen } from "@/components/StateScreen";
 import { Button, ButtonLink, ErrorText, Field, TextLink, inputClass } from "@/components/ui";
 import {
-  LANGUAGES, OfflineError, api, clearToken, getListenIn, languageName, setListenIn,
+  LANGUAGES, OfflineError, api, clearToken, getListenIn, languageName, remindLink, setListenIn,
   type Me, type ShowLanguage,
 } from "@/lib/api";
 
@@ -207,7 +207,17 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
             <li key={m.id} className={`relative flex min-h-[84px] items-center justify-between gap-4 overflow-hidden px-6 md:min-h-[104px] md:px-[8%] ${band.bg}`}>
               <Coil color={band.coil} turns={turnsFor(seconds)} at={{ right: 84, top: -8, size: 100 }} />
               <span className="relative text-[28px] font-semibold tracking-[-0.03em]">{m.name}{m.id === me.member.id ? ", you" : ""}</span>
-              <span className="relative text-[17px] font-semibold">{languageName(m.language)}</span>
+              <span className="relative flex flex-col items-end text-[17px] font-semibold">
+                {languageName(m.language)}
+                {/* Only for people who haven't spoken today. It opens WhatsApp; nothing is sent by itself. */}
+                {m.id !== me.member.id && seconds === 0 && (
+                  <a href={remindLink(m, me.family.name)} target="_blank" rel="noopener noreferrer"
+                    aria-label={`Remind ${m.name} on WhatsApp`}
+                    className="inline-flex min-h-[44px] items-center underline underline-offset-4">
+                    Remind
+                  </a>
+                )}
+              </span>
             </li>
           );
         })}

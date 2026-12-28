@@ -231,6 +231,20 @@ export function whatsappLink(family: Family): string {
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
+/**
+ * A friendly nudge for someone who hasn't spoken today. It only opens WhatsApp with the message
+ * ready; the person sending still taps Send. A direct chat needs the country code (+91...), so a
+ * number without one opens WhatsApp's own contact picker instead: we never guess the country.
+ */
+export function remindLink(member: Member, familyName: string): string {
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const text = `Hi ${member.name}, ${familyName} is on Family Radio today. Leave a short voice note so we hear you in today's show: ${origin}/today`;
+  const phone = (member.phone ?? "").trim();
+  const digits = phone.replace(/\D/g, "");
+  const direct = phone.startsWith("+") && digits.length >= 8;
+  return `https://wa.me/${direct ? digits : ""}?text=${encodeURIComponent(text)}`;
+}
+
 export function formatInviteCode(code: string): string {
   return code.replace(/(.{4})(.{4})(.*)/, "$1-$2-$3");
 }
