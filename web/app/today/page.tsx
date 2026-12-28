@@ -2,12 +2,13 @@
 
 import { SaveFamilyLine, SwitchFamilyLink } from "@/components/SaveFamily";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Coil, turnsFor } from "@/components/Coil";
 import { MeGate } from "@/components/MeGate";
 import { Phone } from "@/components/Phone";
 import { WideCoil, wideTitle } from "@/components/Wide";
-import { Recorder } from "@/components/Recorder";
+import { Recorder, THROW_AWAY_QUESTION } from "@/components/Recorder";
+import { useBackStep } from "@/lib/backStep";
 import { StateScreen } from "@/components/StateScreen";
 import { Arrow, ButtonLink, TextLink } from "@/components/ui";
 import { COLORS, dp } from "@/lib/design";
@@ -78,8 +79,15 @@ function SpeakerBand({ speaker, index, mine }: { speaker: Speaker; index: number
 function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
   // Straight to the recorder after "Record your first note" on the ready screen.
   const [arrival] = useState(shouldRecordOnArrival); // "Your family is ready.", straight after Create
-  const [recording, setRecording] = useState(arrival !== null);
-  const [sent, setSent] = useState(false); // just added a note: "You're on today's show."
+  // Two screens that open over Today: the recorder, and "You're on today's show." after a note is added.
+  // Each is a step in the browser history, so the phone's Back button closes it.
+  const [overlay, setOverlay] = useState<null | "recording" | "sent">(arrival !== null ? "recording" : null);
+  const recording = overlay === "recording";
+  const sent = overlay === "sent";
+  const setRecording = (on: boolean) => setOverlay(on ? "recording" : null);
+  const unsent = useRef(false); // the recorder holds a note that hasn't been sent
+  const onUnsent = useCallback((u: boolean) => { unsent.current = u; }, []);
+  useBackStep(overlay !== null, () => setOverlay(null), () => !unsent.current || window.confirm(THROW_AWAY_QUESTION));
   useEffect(() => forgetRecordOnArrival(), []);
   const speakers = speakersOf(me);
   const iSpoke = speakers.some((s) => s.id === me.member.id);
@@ -87,11 +95,11 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
   if (recording) {
     return (
       <Phone wide>
-        <Recorder notice={arrival}
+        <Recorder notice={arrival} onUnsent={onUnsent}
           onClose={() => setRecording(false)}
           onSent={() => {
-            setRecording(false);
-            setSent(true);
+            unsent.current = false;
+            setOverlay("sent");
             reload(); // in the background: Today is up to date when they come back to it
           }}
         />
@@ -106,10 +114,11 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
       <Phone wide>
         <StateScreen look="turmeric" title="You're on today's show."
           actions={<>
-            <ButtonLink tone="ink" href="/show" icon={<PlayIcon />}>Listen now</ButtonLink>
+            {/* replace: this screen's history step becomes the show, so Back from the show returns to Today. */}
+            <ButtonLink tone="ink" href="/show" replace icon={<PlayIcon />}>Listen now</ButtonLink>
             <div className="flex flex-col items-start">
-              {alone && <TextLink href="/family?invite=1">Invite your family</TextLink>}
-              <TextLink onClick={() => setSent(false)}>Back to today</TextLink>
+              {alone && <TextLink href="/family?invite=1" replace>Invite your family</TextLink>}
+              <TextLink onClick={() => setOverlay(null)}>Back to today</TextLink>
             </div>
           </>}>
           <p>{alone

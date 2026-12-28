@@ -9,6 +9,7 @@ import { Phone } from "@/components/Phone";
 import { StateScreen } from "@/components/StateScreen";
 import { COLORS, dp } from "@/lib/design";
 import { LanguageChoice } from "@/components/LanguageChoice";
+import { useDraft } from "@/lib/draft";
 import { Button, ErrorText, Field, TextLink, Waking, inputClass } from "@/components/ui";
 import {
   ACCOUNTS_ON, OfflineError, api, clearAccountFamily, recordOnNextToday, setAccountFamily, setListenIn,
@@ -27,6 +28,7 @@ export default function CreateFamily() {
   // before then is kept.
   const [language, setLanguage] = useState<ShowLanguage>("ta-IN");
   const chosen = useRef(false);
+  const [name, setName, clearName] = useDraft("name"); // kept through Back, reloads and failed tries
   useEffect(() => {
     if (!chosen.current) setLanguage(suggestLanguage());
   }, []);
@@ -76,6 +78,7 @@ export default function CreateFamily() {
       setToken(joined.token);
       clearAccountFamily(); // this phone now has the new family open
       setListenIn(language);
+      clearName();
       // Straight to the recorder: the first voice starts the first show. Inviting comes after the note.
       // replace, not push: Back from Today must not reopen a form that has already made a family.
       recordOnNextToday("Your family is ready.");
@@ -131,7 +134,8 @@ export default function CreateFamily() {
         <form onSubmit={submit} aria-busy={busy} className="flex flex-1 flex-col gap-4 px-6 pb-7 pt-6 md:flex-[1_1_420px] md:justify-center md:gap-[22px] md:px-[5%] md:py-14">
           <fieldset disabled={busy} className="contents">
           <Field label="Your name">
-            <input name="name" required maxLength={40} autoComplete="given-name" className={inputClass} />
+            <input name="name" required maxLength={40} autoComplete="given-name" className={inputClass}
+              value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
           <LanguageChoice value={language} onChange={(code) => { chosen.current = true; setLanguage(code); }} />
           </fieldset>

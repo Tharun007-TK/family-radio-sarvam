@@ -36,9 +36,13 @@ function pickFormat(): { mimeType: string; extension: string } {
   return { mimeType: "", extension: "webm" }; // let the browser choose
 }
 
-export function Recorder({ onClose, onSent, notice = null }: {
+/** Asked before an unsent note is thrown away: by Cancel, and by the phone's Back button (on Today). */
+export const THROW_AWAY_QUESTION = "Throw away your note? It hasn't been added to the show yet.";
+
+export function Recorder({ onClose, onSent, notice = null, onUnsent }: {
   onClose: () => void; onSent: (note: Note) => void;
   notice?: string | null; // a short welcome line above the question, straight after Create or Join
+  onUnsent?: (unsent: boolean) => void; // true while there is a recording that hasn't been sent
 }) {
   const [stage, setStage] = useState<Stage>({ kind: "ready" });
   const [slow, setSlow] = useState(false);
@@ -62,7 +66,8 @@ export function Recorder({ onClose, onSent, notice = null }: {
   }, [previewUrl]);
 
   // Warn before leaving the page while a recording has not been sent yet.
-  const unsent = ["review", "sending", "offline", "send-failed"].includes(stage.kind);
+  const unsent = ["recording", "review", "sending", "offline", "send-failed"].includes(stage.kind);
+  useEffect(() => onUnsent?.(unsent), [unsent, onUnsent]);
   useEffect(() => {
     if (!unsent) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -155,6 +160,9 @@ export function Recorder({ onClose, onSent, notice = null }: {
   });
 
   function cancel() {
+    if (unsent && !window.confirm(THROW_AWAY_QUESTION)) return;
+    recording.current = null;
+    if (recorder.current) recorder.current.onstop = null; // a note stopped by Cancel isn't kept for review
     stop();
     releaseMic();
     onClose();

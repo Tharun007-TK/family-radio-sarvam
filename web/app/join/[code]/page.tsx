@@ -9,6 +9,7 @@ import { Phone } from "@/components/Phone";
 import { COLORS, dp } from "@/lib/design";
 import { Button, ErrorText, Field, TextLink, Waking, inputClass } from "@/components/ui";
 import { LanguageChoice } from "@/components/LanguageChoice";
+import { useDraft } from "@/lib/draft";
 import {
   ApiError, OfflineError, api, clearAccountFamily, getToken, recordOnNextToday, setListenIn, setToken, suggestLanguage,
   type Joined, type ShowLanguage,
@@ -26,6 +27,7 @@ function JoinForm() {
   // The browser's own language, chosen to start with; a choice made before the page loaded is kept.
   const [language, setLanguage] = useState<ShowLanguage>("ta-IN");
   const chosen = useRef(false);
+  const [name, setName, clearName] = useDraft("name"); // kept through Back, reloads and failed tries
   // Stops a second tap from joining twice before the screen has changed.
   const sending = useRef(false);
 
@@ -56,6 +58,7 @@ function JoinForm() {
       setToken(joined.token);
       clearAccountFamily(); // this phone now has the family it just joined open
       setListenIn(language);
+      clearName();
       // Straight to the recorder. The code came from the link, so nobody is asked for it again.
       recordOnNextToday(`You're in ${joined.family.name}.`);
       router.replace("/today");
@@ -91,7 +94,8 @@ function JoinForm() {
           </p>
         )}
         <Field label="Your name">
-          <input name="name" required maxLength={40} autoComplete="given-name" className={inputClass} />
+          <input name="name" required maxLength={40} autoComplete="given-name" className={inputClass}
+            value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <LanguageChoice value={language} onChange={(code) => { chosen.current = true; setLanguage(code); }} />
         <ErrorText message={error} />
