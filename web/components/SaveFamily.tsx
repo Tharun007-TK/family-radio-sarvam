@@ -63,3 +63,45 @@ export function SwitchFamilyLink({ linked, className }: { linked?: boolean; clas
   if (!many) return null;
   return <Link href="/account" className={className}>Switch family</Link>;
 }
+
+const saveDismissedKey = (memberId: string) => `family-radio-save-dismissed-${memberId}`;
+
+/**
+ * One small line on Today: "Save my family with Google", with Not now. Shown until the family is saved
+ * to an account or the person dismisses it on this phone. The full button stays on Family.
+ */
+export function SaveFamilyLine({ memberId, linked }: { memberId: string; linked?: boolean }) {
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    // Whether it was dismissed is kept on this phone, so it is known only after the page loads.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setShow(ACCOUNTS_ON && !linked && !localStorage.getItem(saveDismissedKey(memberId)));
+  }, [memberId, linked]);
+  if (!show) return null;
+  async function save() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await (await import("@/lib/account")).signInWithGoogle("link"); // the browser leaves for Google here
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  }
+  const link = "inline-flex min-h-[44px] items-center font-semibold underline underline-offset-4";
+  return (
+    <div className="relative text-[17px]">
+      <p className="flex flex-wrap items-center gap-x-6">
+        <button type="button" onClick={save} className={link}>{busy ? "Opening Google…" : "Save my family with Google"}</button>
+        <button type="button" className={link}
+          onClick={() => { localStorage.setItem(saveDismissedKey(memberId), "1"); setShow(false); }}>
+          Not now
+        </button>
+      </p>
+      <ErrorText message={error} />
+    </div>
+  );
+}

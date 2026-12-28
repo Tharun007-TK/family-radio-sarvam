@@ -1,6 +1,6 @@
 "use client";
 
-import { SwitchFamilyLink } from "@/components/SaveFamily";
+import { SaveFamilyLine, SwitchFamilyLink } from "@/components/SaveFamily";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Coil, turnsFor } from "@/components/Coil";
@@ -126,8 +126,9 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
           {/* On the phone these two follow the headline; from 768 px they sit together on the right. */}
           <div className="contents md:flex md:max-w-[480px] md:flex-col md:gap-6 md:self-end">
             <p className="relative mt-4 text-[19px] leading-[1.4] md:mt-0 md:text-[22px]">Be the first to speak. The show begins with one voice.</p>
+            <div className="mt-auto pt-4 md:mt-0 md:pt-0"><SaveFamilyLine memberId={me.member.id} linked={me.member.linked} /></div>
             <button type="button" onClick={() => setRecording(true)}
-              className="relative mt-auto flex min-h-[84px] w-full items-center justify-between bg-kumkum px-[22px] text-2xl font-semibold text-white">
+              className="relative mt-3 flex min-h-[84px] w-full items-center justify-between bg-kumkum px-[22px] text-2xl font-semibold text-white">
               <span>Speak first</span>
               <Arrow />
             </button>
@@ -170,6 +171,8 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
             {!iSpoke ? (
               <p className="text-[28px] font-semibold leading-[1.1] tracking-[-0.03em]">Waiting to hear from you.</p>
             ) : <span />}
+            <div className="flex flex-col gap-2">
+            <SaveFamilyLine memberId={me.member.id} linked={me.member.linked} />
             <div className="grid grid-cols-2 gap-[10px]">
               <button type="button" onClick={speak}
                 className="flex min-h-[72px] items-center justify-between bg-kumkum px-[18px] text-[20px] font-semibold text-white">
@@ -180,6 +183,7 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
                 <span>Listen</span>
                 <PlayIcon />
               </Link>
+            </div>
             </div>
           </footer>
         </main>
@@ -252,6 +256,7 @@ function LaptopToday({ me, speakers, iSpoke, onSpeak }: {
             <p className="text-[44px] font-semibold leading-[0.95] tracking-[-0.04em]">Waiting to hear from you.</p>
           ) : <span />}
           <div className="flex flex-col gap-[10px]">
+            <SaveFamilyLine memberId={me.member.id} linked={me.member.linked} />
             <button type="button" onClick={onSpeak} className={`${big} bg-kumkum`}>
               <span>Speak</span>
               <Arrow />
