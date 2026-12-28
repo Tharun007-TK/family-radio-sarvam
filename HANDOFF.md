@@ -250,10 +250,12 @@ secret key never goes in `web/`.
 - **Test family** from this live check: `c9e46b38-8e7d-4b9b-90f2-5d5393b1ffcf` ("Livetest's family",
   2 members, no notes). The 8A one, `686fd60a-9262-4c0f-bd95-3ee95e69011e`, is still there too.
   Neither is deleted yet.
-- **Not finished, left out:** turning the Dial by touch, on branch `8b-touch-dial-wip` (local only).
-  Phone swipes, scrolling, two fingers, taps, rotation and the first-time nudge pass, and passing over
-  languages on Show makes no show. Still failing: mouse drag on the laptop dial, and the "Make the
-  show in ..." button on Show did nothing in the test. Laptops have no privacy section on Home yet.
+- **Turning the Dial by touch and mouse** (added after the redesign, same night): the dial follows the
+  finger's angle; release lands exactly on one language; the nearest grows and turns turmeric, with a
+  light vibration; vertical swipes still scroll; two fingers, Play and taps never turn it by accident.
+  On Show a turn never makes a show: an existing one opens, otherwise "Make the show in ..." waits for
+  a tap. Checked with real touch events at 320, 360 and 768/1024 px (mouse) against the fake API.
+  Not checked on a real phone yet. Laptops still have no privacy section on Home.
 - Phone page is about 5.2 screens long (asked for about 5).
 
 ## Next things
