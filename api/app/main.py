@@ -124,6 +124,8 @@ class NewFamily(MemberDetails):
 
 class JoinFamily(MemberDetails):
     invite_code: str = Field(min_length=1, max_length=40)
+    # One random ID per join form, so the same join sent twice makes one member (see SignupMemory).
+    request_id: str | None = Field(default=None, min_length=16, max_length=64)
 
 
 class FamilyName(BaseModel):
@@ -393,13 +395,20 @@ def join_family(body: JoinFamily, request: Request, account_id: str | None = Dep
     family = store.get_family_by_invite(normalise_invite_code(body.invite_code))
     if family is None:
         raise HTTPException(404, "That invite code doesn't match a family. Please check it and try again.")
-    if account_id and store.get_member_by_account(family["id"], account_id):
-        raise HTTPException(409, "You're already in this family. Open it from My families.")
-    token = new_token()
-    member = store.create_member(family["id"], body.name, body.language, body.phone, hash_token(token))
-    if account_id:
-        member = link_to_account(store, member, account_id)
-    return {"token": token, "family": public_family(family), "member": my_member(member)}
+
+    def make() -> dict:
+        if account_id and store.get_member_by_account(family["id"], account_id):
+            raise HTTPException(409, "You're already in this family. Open it from My families.")
+        token = new_token()
+        member = store.create_member(family["id"], body.name, body.language, body.phone, hash_token(token))
+        if account_id:
+            member = link_to_account(store, member, account_id)
+        return {"token": token, "family": public_family(family), "member": my_member(member)}
+
+    if body.request_id is None:
+        return make()
+    # Keyed by family too, so one ID can never return someone else's family.
+    return request.app.state.signups.once(f"join:{family['id']}:{body.request_id}", make)
 
 
 @router.get("/me")

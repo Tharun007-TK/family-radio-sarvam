@@ -30,6 +30,7 @@ function JoinForm() {
   const [name, setName, clearName] = useDraft("name"); // kept through Back, reloads and failed tries
   // Stops a second tap from joining twice before the screen has changed.
   const sending = useRef(false);
+  const requestId = useRef<string | null>(null); // one per join, so a repeated tap makes one member
 
   useEffect(() => {
     // Reading this phone's saved token and the browser's languages is only possible after the page loads.
@@ -45,13 +46,14 @@ function JoinForm() {
     if (sending.current) return;
     sending.current = true;
     const form = new FormData(event.currentTarget);
+    requestId.current ??= crypto.randomUUID();
     setBusy(true);
     setError(null);
     try {
       const joined = await api<Joined>("/families/join", {
         method: "POST",
         json: {
-          invite_code: code, name: form.get("name"), language,
+          invite_code: code, name: form.get("name"), language, request_id: requestId.current,
         },
         withAccount: true, // someone already signed in has this family saved to their account at once
       }, setSlow);

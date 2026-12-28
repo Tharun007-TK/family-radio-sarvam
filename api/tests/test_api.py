@@ -116,6 +116,27 @@ def test_a_retry_after_a_failed_signup_can_still_make_the_family(env):
     assert len(env.store.families) == 1
 
 
+def test_the_same_join_sent_five_times_makes_one_member(env):
+    code = env.client.post("/families", json=SIGNUP).json()["family"]["invite_code"]
+    body = {"invite_code": code, "name": "Arjun", "language": "ta-IN", "request_id": "7c1e9b2a-4d3f-4a8b-b6e5-1f0a9d8c7b62"}
+    answers = [env.client.post("/families/join", json=body) for _ in range(5)]
+    assert all(r.status_code == 201 for r in answers)
+    assert len({r.json()["token"] for r in answers}) == 1
+    assert len(env.store.members) == 2  # the founder and one Arjun
+    other = {**body, "name": "Kavi", "request_id": "3" * 32}
+    assert env.client.post("/families/join", json=other).status_code == 201
+    assert len(env.store.members) == 3
+
+
+def test_a_join_id_never_returns_another_family(env):
+    a = env.client.post("/families", json=SIGNUP).json()["family"]["invite_code"]
+    b = env.client.post("/families", json={**SIGNUP, "family_name": "Other"}).json()["family"]["invite_code"]
+    body = {"name": "Arjun", "language": "ta-IN", "request_id": "4" * 32}
+    first = env.client.post("/families/join", json={**body, "invite_code": a}).json()
+    second = env.client.post("/families/join", json={**body, "invite_code": b}).json()
+    assert first["family"]["id"] != second["family"]["id"]
+
+
 def test_different_signups_make_different_families(env):
     a = env.client.post("/families", json={**SIGNUP, "request_id": "1" * 32}).json()
     b = env.client.post("/families", json={**SIGNUP, "request_id": "2" * 32}).json()
