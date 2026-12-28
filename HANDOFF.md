@@ -127,6 +127,13 @@ build time, so redeploy after changing it.
   invite QR code (qrcode 1.5.4, drawn on the device) and replace the code (`POST /family/invite-code`),
   **6.5** Remind on WhatsApp. **6.4** already existed and was checked. **6.6** (another device) left out.
 - No database change was needed.
+- **Live checks after the push (28 Dec):** 17 of 17 API checks for 6.2, 6.3 and access between
+  families; the new screens in a phone-sized browser; Remind opens a direct chat for a + number.
+  **One real Hindi show** (about Rs 0.89, script on the first try, thinking off): it appeared in Past
+  shows and replayed from the list with only GET requests, a one-station dial and a signed audio link.
+  All test families were deleted through "Delete everything of mine".
+- **Not yet checked:** scanning the QR with a real phone camera; a native speaker's view of the four
+  new languages; replaying a show made before 26 December (no timeline) on the live site.
 
 ## Next things
 1. **Final check (29 Dec):** the full live flow with a brand-new family (about Rs 2), then open every
