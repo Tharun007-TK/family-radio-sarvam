@@ -6,7 +6,7 @@ import { Coil } from "@/components/Coil";
 import { Phone } from "@/components/Phone";
 import { useSignedIn } from "@/components/SaveFamily";
 import { ShowBar, SiteCoil, SiteFooter, SiteNav, useMember } from "@/components/Site";
-import { Arrow, ButtonLink } from "@/components/ui";
+import { ButtonLink } from "@/components/ui";
 import { ACCOUNTS_ON, wakeApi } from "@/lib/api";
 import { COLORS, dp, sitePad } from "@/lib/design";
 import { familySeconds, showSeconds, useSample } from "@/lib/sample";
@@ -28,42 +28,53 @@ export function Landing() {
   );
 }
 
-function PhoneHome() {
+// The opening is the same on phones and laptops: the headline, one line, and two buttons.
+// The headline breaks after the comma at every width; each half never breaks.
+const HEADLINE = (
+  <>
+    <span className="whitespace-nowrap">Your family,</span> <span className="whitespace-nowrap">on air.</span>
+  </>
+);
+const LINE = "Everyone's voice notes, made into one small radio show in your language.";
+
+function OpeningButtons({ wide = false }: { wide?: boolean }) {
   const member = useMember();
   const signedIn = useSignedIn();
   const sample = useSample();
+  const link = "inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4";
+  return (
+    <div className={`flex w-full flex-col gap-[10px] ${wide ? "max-w-[460px]" : ""}`}>
+      {member ? (
+        <ButtonLink tone="ink" href="/today">Go to today</ButtonLink>
+      ) : (
+        <>
+          <ButtonLink tone="ink" href="/create">Start your family</ButtonLink>
+          <ButtonLink tone="white" href="/join" icon={null}>I have an invite</ButtonLink>
+        </>
+      )}
+      <div className="flex flex-wrap gap-x-7">
+        {/* Optional Google sign-in: My families on any device. Hidden while checking, and when it's off.
+            On a laptop the nav already has it. */}
+        {!wide && signedIn !== null && ACCOUNTS_ON && (
+          <Link href="/account" className={link}>{signedIn ? "My families" : "Sign in"}</Link>
+        )}
+        {/* Only offered once the sample show is there to hear, so it is never a dead link. */}
+        {sample.kind === "ready" && <Link href="/listen" className={link}>Hear a sample show</Link>}
+      </div>
+    </div>
+  );
+}
+
+function PhoneHome() {
   return (
     <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-kumkum text-white">
       <Coil color={COLORS.turmeric} at={{ left: -62, top: -150, size: 640 }} />
       <div className="relative mt-auto flex flex-col gap-6 px-6 pb-8" style={{ paddingTop: dp(440) }}>
         <h1 className="font-semibold tracking-[-0.035em]" style={{ fontSize: dp(60), lineHeight: 0.94 }}>
-          Your family, on air.
+          {HEADLINE}
         </h1>
-        <p className="text-[18px] leading-[1.4]">
-          Everyone leaves a voice note. Tap Listen to hear them all in one show, in your language.
-        </p>
-        <div className="flex flex-col gap-[10px]">
-          {member ? (
-            <ButtonLink tone="ink" href="/today">Go to today</ButtonLink>
-          ) : (
-            <>
-              <ButtonLink tone="ink" href="/create">Start your family</ButtonLink>
-              <ButtonLink tone="white" href="/join" icon={null}>I have an invite</ButtonLink>
-            </>
-          )}
-          {/* Optional Google sign-in: My families on any phone. Hidden while checking, and when it's off. */}
-          {signedIn !== null && ACCOUNTS_ON && (
-            <Link href="/account" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
-              {signedIn ? "My families" : "Sign in"}
-            </Link>
-          )}
-          {/* Only offered once the sample show is there to hear. */}
-          {sample.kind === "ready" && (
-            <Link href="/listen" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
-              Hear a sample show
-            </Link>
-          )}
-        </div>
+        <p className="text-[18px] leading-[1.4]">{LINE}</p>
+        <OpeningButtons />
       </div>
     </main>
   );
@@ -82,20 +93,12 @@ function WebsiteHome() {
     <div className="bg-white text-ink">
       <header className={`relative flex min-h-[760px] flex-col justify-between gap-16 overflow-hidden bg-turmeric pb-12 pt-7 ${sitePad}`}>
         <SiteCoil color={COLORS.kumkum} right={-345} top={-110} size={1000} />
-        <SiteNav />
+        <SiteNav button={false} />
         {/* As wide as the room left of the coil: it slides with the window (see SiteCoil). */}
         <div className="relative flex max-w-[min(760px,calc(35vw+164px))] flex-col items-start gap-8">
-          <h1 className="text-[clamp(60px,11vw,148px)] font-semibold leading-[0.86] tracking-[-0.055em]">Your family, on air.</h1>
-          {/* Shows are made when someone taps Listen, not on a timetable. */}
-          <p className="max-w-[460px] text-[22px] leading-[1.4]">
-            Everyone leaves a voice note. Tap Listen and they become one small radio show, in the language you love.
-          </p>
-          {show && (
-            <Link href="/listen" className="flex min-h-[76px] items-center justify-between gap-[18px] bg-white px-[22px] text-[21px] font-semibold">
-              <span>Hear a sample show</span>
-              <Arrow />
-            </Link>
-          )}
+          <h1 className="text-[clamp(60px,11vw,148px)] font-semibold leading-[0.86] tracking-[-0.055em]">{HEADLINE}</h1>
+          <p className="max-w-[460px] text-[22px] leading-[1.4]">{LINE}</p>
+          <OpeningButtons wide />
         </div>
       </header>
 

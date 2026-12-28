@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { ACCOUNTS_ON, hasFamilyHere } from "@/lib/api";
 import { useSignedIn } from "./SaveFamily";
 import { COLORS, sitePad } from "@/lib/design";
-import { familySeconds, showSeconds, voicesOf, type SampleShow } from "@/lib/sample";
+import { familySeconds, showSeconds, useSample, voicesOf, type SampleShow } from "@/lib/sample";
 import { Coil, type CoilTurns } from "./Coil";
 import { Arrow } from "./ui";
 
@@ -42,14 +42,16 @@ export function SiteCoil({ color, turns = 4, right, top, size }: {
 
 const LINKS = [
   { href: "/how", label: "How it works" },
-  { href: "/listen", label: "Listen" },
+  { href: "/listen", label: "Listen", sample: true }, // only once the sample show is there to hear
   { href: "/privacy", label: "Privacy" },
 ];
 
 /** Logo, page links and "Start your family". `dark` is for white text on a dark colour. */
-export function SiteNav({ dark = false, current }: { dark?: boolean; current?: string }) {
+// `button={false}`: the page has its own main button (the landing page), so the nav doesn't repeat it.
+export function SiteNav({ dark = false, current, button = true }: { dark?: boolean; current?: string; button?: boolean }) {
   const member = useMember();
   const signedIn = useSignedIn();
+  const sampleReady = useSample().kind === "ready";
   const text = dark ? "text-white" : "text-ink";
   return (
     <nav className={`relative flex flex-wrap items-center justify-between gap-x-8 gap-y-2 ${text}`}>
@@ -58,7 +60,7 @@ export function SiteNav({ dark = false, current }: { dark?: boolean; current?: s
         Family Radio
       </Link>
       <div className="flex flex-wrap items-center gap-x-7 gap-y-1">
-        {LINKS.map((l) => (
+        {LINKS.filter((l) => !l.sample || sampleReady || current === l.href).map((l) => (
           <Link key={l.href} href={l.href} aria-current={current === l.href ? "page" : undefined}
             className={`inline-flex min-h-[44px] items-center text-[17px] font-semibold underline-offset-[6px] ${current === l.href ? "underline" : "hover:underline"}`}>
             {l.label}
@@ -69,10 +71,12 @@ export function SiteNav({ dark = false, current }: { dark?: boolean; current?: s
             {signedIn ? "My families" : "Sign in"}
           </Link>
         )}
-        <Link href={member ? "/today" : "/create"}
-          className={`flex min-h-[52px] items-center px-[22px] text-[17px] font-semibold ${dark ? "bg-white text-ink" : "bg-ink text-white"}`}>
-          {member ? "Go to today" : "Start your family"}
-        </Link>
+        {button && (
+          <Link href={member ? "/today" : "/create"}
+            className={`flex min-h-[52px] items-center px-[22px] text-[17px] font-semibold ${dark ? "bg-white text-ink" : "bg-ink text-white"}`}>
+            {member ? "Go to today" : "Start your family"}
+          </Link>
+        )}
       </div>
     </nav>
   );
