@@ -361,6 +361,11 @@ function Ready({ me, episode, autoPlay, language, focusDial, onLanguage, onCall 
   );
 }
 
+function reasonType(reason: string): string {
+  if (INDIC.test(reason)) return "font-mixed text-[21px] leading-[1.4] tracking-normal";
+  return reason.length > 80 ? "text-[24px] leading-[1.15] tracking-[-0.02em]" : "text-[28px] leading-[1.1] tracking-[-0.025em]";
+}
+
 /** "this morning", "this afternoon" or "this evening", from when the note was recorded. */
 function partOfDay(iso: string): string {
   const hour = new Date(iso).getHours();
@@ -394,8 +399,9 @@ function CallScreen({ me, episode }: { me: Me; episode: Episode }) {
           <div>
             {/* A short summary or translation of their note, not an exact quote: so no quotation marks. */}
             <p className="mb-[10px] text-[17px] font-semibold">From their note, in short</p>
-            {/* The reason is in the show's language. Tamil letters need Noto Sans, a little more line height and normal spacing. */}
-            <p className={`text-[28px] font-semibold ${INDIC.test(reason) ? "font-mixed leading-[1.35] tracking-normal" : "leading-[1.1] tracking-[-0.025em]"}`}>
+            {/* The reason is in the show's language. Tamil words are long, so Tamil gets Noto Sans at a smaller size
+                with more line height; a long English reason gets a little smaller. Call now must stay on screen at 360 px. */}
+            <p className={`font-semibold ${reasonType(reason)}`}>
               {reason}
             </p>
             <p className="mt-[10px] text-[17px] leading-[1.35]">{from}</p>

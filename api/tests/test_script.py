@@ -155,7 +155,7 @@ def test_a_title_on_two_lines_becomes_one_line():
 
 
 @pytest.mark.parametrize("language", ["ta-IN", "en-IN"])
-@pytest.mark.parametrize("reason", [None, "", "   ", 7, "<name> said hi", "x" * 301])
+@pytest.mark.parametrize("reason", [None, "", "   ", 7, "<name> said hi", "x" * 221])
 def test_a_bad_call_reason_is_hidden_and_the_show_kept(reason, language):
     script = parse_script(good(call_reason=reason), NAMES, language)
     assert script.call_reason == "" and script.call_note_number == 1
@@ -180,7 +180,7 @@ def test_an_english_show_gets_the_fallback_for_a_title_in_an_indian_script():
 
 @pytest.mark.parametrize("changes,rule", [
     ({"call_reason": ""}, "call_reason not usable: empty"),
-    ({"call_reason": "x" * 301}, "call_reason not usable: too long"),
+    ({"call_reason": "x" * 221}, "call_reason not usable: too long"),
     ({"call_reason": "<name> said hi"}, "call_reason not usable: copied placeholder"),
     ({"call_reason": "என் முட்டி வலிக்குது"}, "call_reason not usable: wrong script for English"),
     ({"title": "பாட்டி ஊறுகாய் போட்டாங்க"}, "title not usable: wrong script for English"),
@@ -282,3 +282,18 @@ def test_a_tamil_show_hides_a_reason_in_another_indian_script():
 def test_a_tamil_show_keeps_english_words_inside_tamil():
     reason = "First presentation முடிஞ்சது!"
     assert parse_script(good(call_reason=reason), NAMES, "ta-IN").call_reason == reason
+
+
+def test_the_call_reason_is_asked_for_as_one_short_sentence():
+    for language in ("ta-IN", "en-IN"):
+        system = build_messages(NOTES, language, with_schema=True)[0]["content"]
+        reason_line = next(line for line in system.splitlines() if line.startswith("- call_reason:"))
+        assert "one sentence of at most 15 words" in reason_line
+        assert "main person and fact" in reason_line
+
+
+def test_a_slightly_long_tamil_reason_is_kept_and_only_a_very_long_one_hidden():
+    # Aim under 160 characters; hide only above 220, so a good Tamil reason is not lost for length.
+    kept = "இ" * 200
+    assert parse_script(good(call_reason=kept), NAMES, "ta-IN").call_reason == kept
+    assert parse_script(good(call_reason="இ" * 221), NAMES, "ta-IN").call_reason == ""

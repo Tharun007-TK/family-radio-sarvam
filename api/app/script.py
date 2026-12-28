@@ -22,7 +22,7 @@ log = logging.getLogger("family_radio.script")
 
 MAX_TITLE_CHARS = 120
 MAX_LINE_CHARS = 300  # one or two short sentences; far below Bulbul's 2,500 limit
-MAX_REASON_CHARS = 300
+MAX_REASON_CHARS = 220  # the prompt aims for under 160; Tamil runs longer, so hide only above 220
 FALLBACK_TITLE = "Today on Family Radio"
 # Letters of Indian scripts (Devanagari to Malayalam).
 INDIAN_SCRIPT = re.compile(r"[\u0900-\u0D7F]")
@@ -119,7 +119,7 @@ Fields to write:
 - {intro_fields}: intro_1 introduces note 1, intro_2 introduces note 2, and so on. Each is one or two short sentences that say whose voice comes next and hint at what they talk about. Do not retell the whole note.
 - closing: one or two short sentences that end the show and gently suggest that someone in the family calls the person from call_note_number tonight, and why. Suggest only that one person.
 - call_note_number: the number of the note whose speaker would most enjoy or need a call tonight, for example because of good news, a big day, or feeling unwell or lonely.
-- call_reason: in {lang}, a short, faithful summary or translation of something that person actually said in that note, in the first person. Keep the people and facts they mentioned, and add nothing: do not invent or exaggerate anything."""
+- call_reason: in {lang}, one sentence of at most 15 words, in the first person: a faithful summary or translation of something that person actually said in that note. Keep the main person and fact. Keep the people and facts they mentioned in it, and add nothing: do not invent or exaggerate anything."""
     if not with_schema:
         keys = ", ".join(build_schema(n)["required"])
         system += (
