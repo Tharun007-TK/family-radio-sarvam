@@ -1,5 +1,7 @@
 // Talks to the Family Radio API. The browser only ever talks to api/, never to Sarvam or Supabase.
 
+import { forgetSavedMe, tabStorage } from "./meCache";
+
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 
 // `native`: the language's name in its own script, for people who don't read English.
@@ -93,9 +95,11 @@ export function getToken(): string | null {
   return typeof window === "undefined" ? null : localStorage.getItem(TOKEN_KEY);
 }
 export function setToken(token: string) {
+  forgetSavedMe(tabStorage());
   localStorage.setItem(TOKEN_KEY, token);
 }
 export function clearToken() {
+  forgetSavedMe(tabStorage());
   localStorage.removeItem(TOKEN_KEY);
 }
 
@@ -115,6 +119,7 @@ export function getAccountFamily(): string | null {
   return typeof window === "undefined" ? null : localStorage.getItem(ACCOUNT_FAMILY_KEY);
 }
 export function setAccountFamily(familyId: string) {
+  forgetSavedMe(tabStorage());
   localStorage.setItem(ACCOUNT_FAMILY_KEY, familyId);
   localStorage.setItem(LAST_ACCOUNT_FAMILY_KEY, familyId);
 }
@@ -123,6 +128,7 @@ export function forgetLastAccountFamily() {
   localStorage.removeItem(LAST_ACCOUNT_FAMILY_KEY);
 }
 export function clearAccountFamily() {
+  forgetSavedMe(tabStorage());
   localStorage.removeItem(ACCOUNT_FAMILY_KEY);
 }
 /** This phone has a family open, as a guest or through a Google account. */

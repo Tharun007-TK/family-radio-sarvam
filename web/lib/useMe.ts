@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ApiError, OfflineError, api, clearAccountFamily, clearToken, forgetLastAccountFamily, getAccountFamily, getToken, type Me,
 } from "./api";
+import { ownerOf, readSavedMe, saveMe, tabStorage } from "./meCache";
 
 export type MeState =
   | { kind: "loading" }
@@ -14,18 +15,29 @@ export type MeState =
   | { kind: "error"; message: string }
   | { kind: "ready"; me: Me };
 
-/** Loads the family, members and today's notes for the person using this phone. */
+/**
+ * Loads the family, members and today's notes for the person using this phone.
+ * Coming back to a screen shows the copy this tab loaded last (only if it is this same person's), then
+ * swaps in a fresh copy quietly. If the fresh copy can't be fetched, the saved one stays on screen.
+ */
 export function useMe() {
   const [state, setState] = useState<MeState>({ kind: "loading" });
   const [slow, setSlow] = useState(false);
 
   const load = useCallback(async () => {
-    if (!getToken() && !getAccountFamily()) {
+    const owner = ownerOf(getToken(), getAccountFamily());
+    if (!owner) {
       setState({ kind: "signed-out" });
       return;
     }
+    const saved = readSavedMe(tabStorage(), owner);
+    if (saved) setState((now) => (now.kind === "ready" ? now : { kind: "ready", me: saved }));
     try {
-      const me = await api<Me>("/me", {}, setSlow);
+      // With a saved copy on screen, don't say the radio is waking up: the refresh is quiet.
+      const me = await api<Me>("/me", {}, saved ? undefined : setSlow);
+      const ownerNow = ownerOf(getToken(), getAccountFamily());
+      if (ownerNow !== owner) return; // signed out or switched family while this was loading
+      saveMe(tabStorage(), owner, me, ownerNow);
       setState({ kind: "ready", me });
     } catch (e) {
       if (e instanceof ApiError && getAccountFamily() && (e.status === 401 || e.status === 403 || e.status === 400)) {
@@ -36,6 +48,8 @@ export function useMe() {
       } else if (e instanceof ApiError && e.status === 401) {
         clearToken();
         setState({ kind: "signed-out" });
+      } else if (saved) {
+        // No signal or a passing error: keep showing what we have.
       } else if (e instanceof OfflineError) {
         setState({ kind: "offline" });
       } else {

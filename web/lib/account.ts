@@ -6,6 +6,7 @@
 // comes from our API, which checks the sign-in token itself on every request.
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { forgetSavedMe, tabStorage } from "./meCache";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY; // public by design: sign-in only
@@ -61,5 +62,6 @@ export async function accountEmail(): Promise<string | null> {
 
 /** Sign out on this device only. Nothing is deleted: the families stay saved to the account. */
 export async function signOutHere() {
+  forgetSavedMe(tabStorage());
   if (accountsOn) await supabase().auth.signOut({ scope: "local" });
 }
