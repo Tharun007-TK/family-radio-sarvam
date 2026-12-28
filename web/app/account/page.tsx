@@ -5,7 +5,7 @@
 // open their families on a new phone, without an invite link.
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Phone } from "@/components/Phone";
 import { StateScreen } from "@/components/StateScreen";
 import { Button, ButtonLink, ErrorText, TextLink, Waking } from "@/components/ui";
@@ -26,6 +26,9 @@ export default function AccountPage() {
   const [view, setView] = useState<View>({ kind: "loading" });
   const [slow, setSlow] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Runs once. React runs start-up effects twice in development; a second run would no longer see the
+  // cancel in the address (already tidied away) and would try to swap Google's one-time code twice.
+  const started = useRef(false);
 
   function open(family: AccountFamily) {
     setAccountFamily(family.family_id);
@@ -33,6 +36,8 @@ export default function AccountPage() {
   }
 
   useEffect(() => {
+    if (started.current) return;
+    started.current = true;
     if (!accountsOn) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- known only after the page loads
       setView({ kind: "off" });
