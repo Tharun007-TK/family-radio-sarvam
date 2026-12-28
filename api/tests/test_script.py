@@ -58,7 +58,7 @@ def test_tamil_prompt_asks_for_spoken_tamil_and_whole_family_address():
     assert "Someone give <name> a call tonight" in system
     assert "in the first person" in system
     assert "Write the title, the call_reason and every spoken host line (opening, intros, closing) in Tamil" in system
-    assert "faithful translation" in system
+    assert "faithful summary or translation" in system
 
 
 # --- checking the reply ---
@@ -182,8 +182,8 @@ def test_an_english_show_gets_the_fallback_for_a_title_in_an_indian_script():
     ({"call_reason": ""}, "call_reason not usable: empty"),
     ({"call_reason": "x" * 301}, "call_reason not usable: too long"),
     ({"call_reason": "<name> said hi"}, "call_reason not usable: copied placeholder"),
-    ({"call_reason": "என் முட்டி வலிக்குது"}, "call_reason not usable: Indian script in an English show"),
-    ({"title": "பாட்டி ஊறுகாய் போட்டாங்க"}, "title not usable: Indian script in an English show"),
+    ({"call_reason": "என் முட்டி வலிக்குது"}, "call_reason not usable: wrong script for English"),
+    ({"title": "பாட்டி ஊறுகாய் போட்டாங்க"}, "title not usable: wrong script for English"),
     ({"title": "<name> made pickle"}, "title not usable: copied placeholder"),
 ])
 def test_the_log_says_which_rule_failed_but_never_the_text(caplog, changes, rule):
@@ -199,7 +199,7 @@ def test_prompt_asks_for_the_call_reason_in_the_show_language_as_a_faithful_quot
         system = build_messages(NOTES, language, with_schema=True)[0]["content"]
         reason_line = next(line for line in system.splitlines() if line.startswith("- call_reason:"))
         assert f"in {name}" in reason_line
-        assert "faithful" in reason_line and "Do not invent" in reason_line
+        assert "faithful" in reason_line and "do not invent" in reason_line
         assert "always write call_reason in English" not in system
 
 
@@ -258,3 +258,27 @@ def test_the_script_request_turns_thinking_off(schema):
     request = chat_request([{"role": "user", "content": "hi"}], schema, max_tokens=10)
     assert request["reasoning_effort"] == "none"
     assert request["max_tokens"] == 10
+
+
+@pytest.mark.parametrize("language,script_name", [("ta-IN", "Tamil script"), ("en-IN", "English letters")])
+def test_every_field_is_in_the_show_language_and_script_even_for_notes_in_another_language(language, script_name):
+    system = build_messages(NOTES, language, with_schema=True)[0]["content"]
+    assert script_name in system
+    assert "even when a note is in another language" in system
+    assert "never copy" in system
+
+
+def test_the_call_reason_keeps_the_people_and_facts_and_adds_nothing():
+    system = build_messages(NOTES, "en-IN", with_schema=True)[0]["content"]
+    reason_line = next(line for line in system.splitlines() if line.startswith("- call_reason:"))
+    assert "Keep the people and facts" in reason_line and "add nothing" in reason_line
+
+
+def test_a_tamil_show_hides_a_reason_in_another_indian_script():
+    script = parse_script(good(call_reason="आज मेरा घुटना दर्द कर रहा है"), NAMES, "ta-IN")
+    assert script.call_reason == ""
+
+
+def test_a_tamil_show_keeps_english_words_inside_tamil():
+    reason = "First presentation முடிஞ்சது!"
+    assert parse_script(good(call_reason=reason), NAMES, "ta-IN").call_reason == reason
