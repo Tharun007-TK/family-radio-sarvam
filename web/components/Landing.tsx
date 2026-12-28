@@ -214,6 +214,25 @@ function WebsiteHome() {
         </ul>
       </section>
 
+      {/* The same three promises as on the phone and the Privacy page, side by side. */}
+      <section aria-labelledby="privacy-title-wide" className={`flex flex-col gap-10 bg-lotus pb-[96px] pt-[96px] text-ink ${sitePad}`}>
+        <h2 id="privacy-title-wide" className="text-[clamp(44px,5vw,72px)] font-semibold leading-[0.95] tracking-[-0.04em]">
+          <span className="whitespace-nowrap">What&apos;s said at home</span>{" "}
+          <span className="whitespace-nowrap">stays at home.</span>
+        </h2>
+        <ul className="grid grid-cols-3 gap-x-8">
+          {SHORT_PROMISES.map((p) => (
+            <li key={p.title} className="flex flex-col gap-3 border-t-[3px] border-ink pt-4">
+              <h3 className="text-[26px] font-semibold leading-[1.1] tracking-[-0.02em]">{p.title}</h3>
+              <p className="text-[19px] leading-[1.45]">{p.text}</p>
+            </li>
+          ))}
+        </ul>
+        <div>
+          <TextLink href="/privacy">Read all of our privacy promises</TextLink>
+        </div>
+      </section>
+
       <SiteFooter />
     </div>
   );
