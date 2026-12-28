@@ -15,6 +15,7 @@ import logging
 import re
 import tempfile
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -157,6 +158,18 @@ def get_store(request: Request):
     return request.app.state.store
 
 
+# The database is in another region, so every read is a slow round trip. Reads that don't depend on
+# each other are sent at the same time: the page waits for one trip instead of three.
+_reads = ThreadPoolExecutor(max_workers=16, thread_name_prefix="db-read")
+
+
+def together(*reads):
+    """Run independent reads at the same time and return their results in the same order.
+    Only for reads: each is a separate request, so none of them can see another half-done."""
+    futures = [_reads.submit(read) for read in reads]
+    return [future.result() for future in futures]
+
+
 GUEST_MESSAGE = "Please join your family again from your invite link."
 
 
@@ -284,14 +297,14 @@ def public_note(note: dict, member_name: str) -> dict:
 
 
 def episode_response(store, episode: dict) -> dict:
-    call_member = None
-    if episode["nudge_member_id"]:
-        member = next((m for m in store.list_members(episode["family_id"]) if m["id"] == episode["nudge_member_id"]), None)
-        if member:
-            call_member = public_member(member)
-    audio_url = None
-    if episode["status"] == "ready" and episode["audio_path"]:
-        audio_url = store.signed_audio_url(episode["audio_path"], config.SIGNED_URL_SECONDS)
+    want_members = bool(episode["nudge_member_id"])
+    want_audio = episode["status"] == "ready" and bool(episode["audio_path"])
+    members, audio_url = together(
+        lambda: store.list_members(episode["family_id"]) if want_members else [],
+        lambda: store.signed_audio_url(episode["audio_path"], config.SIGNED_URL_SECONDS) if want_audio else None,
+    )
+    member = next((m for m in members if m["id"] == episode["nudge_member_id"]), None)
+    call_member = public_member(member) if member else None
     return {
         "id": episode["id"], "language": episode["language"], "status": episode["status"],
         "error": episode["error"], "script": episode["script"], "call_member": call_member,
@@ -412,11 +425,13 @@ def join_family(body: JoinFamily, request: Request, account_id: str | None = Dep
 
 @router.get("/me")
 def me(request: Request, member: dict = Depends(current_member)) -> dict:
-    store = get_store(request)
-    family = store.get_family(member["family_id"])
-    members = store.list_members(member["family_id"])
+    store, family_id = get_store(request), member["family_id"]
+    family, members, notes = together(
+        lambda: store.get_family(family_id),
+        lambda: store.list_members(family_id),
+        lambda: store.list_notes_since(family_id, today_start_utc()),
+    )
     names = {m["id"]: m["name"] for m in members}
-    notes = store.list_notes_since(member["family_id"], today_start_utc())
     return {
         "member": my_member(member),
         "family": {**public_family(family), "creator_id": family_creator_id(members)},
@@ -633,9 +648,13 @@ def list_past_shows(request: Request, member: dict = Depends(current_member)) ->
     GET /episodes/{id} for a fresh one. Nothing here calls Sarvam."""
     store = get_store(request)
     family_id = member["family_id"]
-    member_names = {m["id"]: m["name"] for m in store.list_members(family_id)}
+    members, episodes = together(
+        lambda: store.list_members(family_id),
+        lambda: store.list_ready_episodes(family_id, PAST_SHOWS_LIMIT),
+    )
+    member_names = {m["id"]: m["name"] for m in members}
     shows = []
-    for episode in store.list_ready_episodes(family_id, PAST_SHOWS_LIMIT):
+    for episode in episodes:
         shows.append({
             "id": episode["id"], "language": episode["language"], "created_at": episode["created_at"],
             "title": (episode.get("script") or {}).get("title") or "",
