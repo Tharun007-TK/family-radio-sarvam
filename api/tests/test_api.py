@@ -483,3 +483,38 @@ def test_logs_keep_our_costs_and_errors_but_not_every_database_address(env):
     assert logging.getLogger("httpx").getEffectiveLevel() == logging.WARNING
     for ours in ("family_radio.sarvam", "family_radio.jobs", "family_radio.script", "family_radio.api"):
         assert logging.getLogger(ours).isEnabledFor(logging.INFO)
+
+
+# --- the visitor's address (Render appends it to X-Forwarded-For; anything before it can be faked) ---
+
+def test_the_visitor_address_is_the_last_forwarded_entry_so_a_faked_one_is_ignored(env):
+    from app.main import client_ip
+
+    class Req:
+        def __init__(self, headers):
+            self.headers, self.client = headers, None
+
+    assert client_ip(Req({"x-forwarded-for": "6.6.6.6, 203.0.113.7"})) == "203.0.113.7"
+    assert client_ip(Req({"x-forwarded-for": " 203.0.113.7 "})) == "203.0.113.7"
+
+
+def test_faking_the_forwarded_address_does_not_escape_the_join_limit(env):
+    real = "203.0.113.7"
+    for i in range(config.JOIN_ATTEMPTS_PER_WINDOW):
+        join_from(env, f"10.0.0.{i}, {real}")
+    assert join_from(env, f"10.9.9.9, {real}").status_code == 429
+    assert join_from(env, "198.51.100.1").status_code == 404  # someone else is not blocked
+
+
+def test_the_address_check_logs_yes_or_no_never_an_address(env, caplog):
+    with caplog.at_level("INFO", logger="family_radio.api"):
+        join_from(env, "6.6.6.6, 203.0.113.7", {"cf-connecting-ip": "203.0.113.7", "true-client-ip": "203.0.113.7"})
+    line = next(r.getMessage() for r in caplog.records if "visitor address" in r.getMessage())
+    assert "forwarded entries=2" in line and "last matches cf-connecting-ip=yes" in line
+    assert "203.0.113.7" not in caplog.text and "6.6.6.6" not in caplog.text
+
+
+def join_from(env, forwarded, extra=None):
+    headers = {"x-forwarded-for": forwarded, **(extra or {})}
+    return env.client.post("/families/join", headers=headers,
+                           json={"invite_code": "WRONGCODE99", "name": "Arjun", "language": "ta-IN"})

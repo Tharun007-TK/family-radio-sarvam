@@ -109,11 +109,24 @@ def current_member(request: Request, authorization: str | None = Header(default=
 
 
 def client_ip(request: Request) -> str:
-    # On Render the real address is the last one its proxy added to X-Forwarded-For.
+    """The visitor's address, for rate limits. Render appends the visitor's address to the end of
+    X-Forwarded-For and keeps whatever the visitor sent before it, so only the last entry can be
+    trusted (render.com/articles/how-to-proxy-analytics-through-your-own-domain)."""
     forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[-1].strip()
-    return request.client.host if request.client else "unknown"
+    if not forwarded:
+        return request.client.host if request.client else "unknown"
+    entries = [e.strip() for e in forwarded.split(",") if e.strip()]
+    last = entries[-1] if entries else "unknown"
+
+    # A check on the live server that this is the visitor: does it match what Cloudflare (in front of
+    # Render) reports? Only yes or no is logged, never an address.
+    def same(header: str) -> str:
+        value = request.headers.get(header)
+        return "missing" if value is None else ("yes" if value.strip() == last else "no")
+
+    log.info("visitor address: forwarded entries=%d, last matches cf-connecting-ip=%s, true-client-ip=%s",
+             len(entries), same("cf-connecting-ip"), same("true-client-ip"))
+    return last
 
 
 def valid_uuid(value: str) -> bool:
