@@ -29,3 +29,7 @@ out/
 
 # Supabase CLI link state (project ref, connection details). Never commit.
 supabase/.temp/
+
+# The one exception: the website's sample show, from a sample family who agreed to be heard.
+# Only finished show MP3s in this folder. See web/public/sample/README.md.
+!web/public/sample/*.mp3

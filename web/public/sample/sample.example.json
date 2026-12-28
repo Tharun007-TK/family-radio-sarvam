@@ -1,0 +1,28 @@
+{
+  "shows": [
+    {
+      "language": "ta-IN",
+      "audio": "/sample/show-ta.mp3",
+      "parts": [
+        { "kind": "host", "text": "Host opening, in Tamil.", "start": 0, "end": 6.5 },
+        { "kind": "host", "text": "Host intro for the first person, in Tamil.", "start": 6.5, "end": 9.8 },
+        { "kind": "note", "name": "Person 1", "text": "What Person 1 said.", "start": 9.8, "end": 24.1 },
+        { "kind": "host", "text": "Host intro for the second person, in Tamil.", "start": 24.1, "end": 27.0 },
+        { "kind": "note", "name": "Person 2", "text": "What Person 2 said.", "start": 27.0, "end": 41.6 },
+        { "kind": "host", "text": "Host closing, in Tamil.", "start": 41.6, "end": 47.2 }
+      ]
+    },
+    {
+      "language": "en-IN",
+      "audio": "/sample/show-en.mp3",
+      "parts": [
+        { "kind": "host", "text": "Host opening, in English.", "start": 0, "end": 5.9 },
+        { "kind": "host", "text": "Host intro for the first person, in English.", "start": 5.9, "end": 8.7 },
+        { "kind": "note", "name": "Person 1", "text": "What Person 1 said, in their own language.", "start": 8.7, "end": 23.0 },
+        { "kind": "host", "text": "Host intro for the second person, in English.", "start": 23.0, "end": 25.6 },
+        { "kind": "note", "name": "Person 2", "text": "What Person 2 said, in their own language.", "start": 25.6, "end": 40.2 },
+        { "kind": "host", "text": "Host closing, in English.", "start": 40.2, "end": 45.5 }
+      ]
+    }
+  ]
+}
