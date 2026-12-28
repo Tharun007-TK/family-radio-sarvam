@@ -199,11 +199,11 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
             <SaveFamilyLine memberId={me.member.id} linked={me.member.linked} />
             <div className="grid grid-cols-2 gap-[10px]">
               <button type="button" onClick={speak}
-                className="flex min-h-[72px] items-center justify-between bg-kumkum px-[18px] text-[20px] font-semibold text-white">
+                className={`flex min-h-[72px] items-center justify-between px-[18px] text-[20px] font-semibold ${speakLook(iSpoke)}`}>
                 <span>Speak</span>
                 <SpeakIcon />
               </button>
-              <Link href="/show" className="flex min-h-[72px] items-center justify-between bg-ink px-[18px] text-[20px] font-semibold text-white">
+              <Link href="/show" className={`flex min-h-[72px] items-center justify-between px-[18px] text-[20px] font-semibold ${listenLook(iSpoke)}`}>
                 <span>Listen</span>
                 <PlayIcon />
               </Link>
@@ -220,6 +220,17 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
 const LAPTOP_MAX_SPEAKERS = 4;
 
 /**
+ * Speak and Listen stay in the same places and both always work. What changes is which one stands out:
+ * Speak (solid red) until you have spoken today, then Listen (solid ink). The other is drawn as an outline.
+ */
+function speakLook(iSpoke: boolean): string {
+  return iSpoke ? "border-[3px] border-kumkum bg-white text-kumkum" : "bg-kumkum text-white";
+}
+function listenLook(iSpoke: boolean): string {
+  return iSpoke ? "bg-ink text-white" : "border-[3px] border-ink bg-white text-ink";
+}
+
+/**
  * The design's 44 px name, made smaller (down to 26 px) when its longest word would not fit across
  * the column, so a long name doesn't break in the middle. The column is a size container: 100cqw is
  * the width inside its padding. A letter of this font is a little over half its size wide.
@@ -233,7 +244,7 @@ function nameFits(name: string): string {
 function LaptopToday({ me, speakers, iSpoke, onSpeak }: {
   me: Me; speakers: Speaker[]; iSpoke: boolean; onSpeak: () => void;
 }) {
-  const big = "flex min-h-[84px] items-center justify-between gap-[18px] px-[22px] text-2xl font-semibold text-white";
+  const big = "flex min-h-[84px] items-center justify-between gap-[18px] px-[22px] text-2xl font-semibold";
   return (
     <main className="hidden h-dvh min-h-[600px] flex-col overflow-hidden bg-white text-ink lg:flex">
       <header className="flex items-end justify-between px-10 pb-[26px] pt-7">
@@ -281,11 +292,11 @@ function LaptopToday({ me, speakers, iSpoke, onSpeak }: {
           ) : <span />}
           <div className="flex flex-col gap-[10px]">
             <SaveFamilyLine memberId={me.member.id} linked={me.member.linked} />
-            <button type="button" onClick={onSpeak} className={`${big} bg-kumkum`}>
+            <button type="button" onClick={onSpeak} className={`${big} ${speakLook(iSpoke)}`}>
               <span>Speak</span>
               <Arrow />
             </button>
-            <Link href="/show" className={`${big} bg-ink`}>
+            <Link href="/show" className={`${big} ${listenLook(iSpoke)}`}>
               <span>Listen</span>
               <Arrow />
             </Link>
