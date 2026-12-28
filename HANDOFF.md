@@ -236,6 +236,26 @@ secret key never goes in `web/`.
 - **To check by ear:** the English closing ("...so they can learn how to make this sambar next time")
   is a little off.
 
+## Added on 28 December (night): Prompt 8B redesign, live
+- **Live commit `36b39a8`** (merge of `8b-redesign`). To roll back, reset main to `6ac441c` and push:
+  Vercel and Render redeploy from main.
+- **One page for phones and laptops:** the opening with the real Dial, "who speaks when" bar, How it
+  works (a real piece of the app in each step), the six languages in their own scripts (laptops now
+  too), privacy promises (phones only), and "Who will you call today?".
+- **One audio player for the whole page** (`web/components/SampleDial.tsx`): the Dial, the bar and
+  Hear a sample always agree, and two sounds never play together. Audio loads only after a tap.
+- **Checked live, no credits:** 320, 360, 768 and 1440 px; both samples play to the end; Home,
+  /welcome, How, Privacy, Create, Record, Today, invite preview and Join. Locally also: keyboard,
+  reduced motion, sample with the API blocked, 267 API tests, lint and build.
+- **Test family** from this live check: `c9e46b38-8e7d-4b9b-90f2-5d5393b1ffcf` ("Livetest's family",
+  2 members, no notes). The 8A one, `686fd60a-9262-4c0f-bd95-3ee95e69011e`, is still there too.
+  Neither is deleted yet.
+- **Not finished, left out:** turning the Dial by touch, on branch `8b-touch-dial-wip` (local only).
+  Phone swipes, scrolling, two fingers, taps, rotation and the first-time nudge pass, and passing over
+  languages on Show makes no show. Still failing: mouse drag on the laptop dial, and the "Make the
+  show in ..." button on Show did nothing in the test. Laptops have no privacy section on Home yet.
+- Phone page is about 5.2 screens long (asked for about 5).
+
 ## Next things
 1. **Final check (29 Dec):** the full live flow with a brand-new family (about Rs 2), then open every
    submitted link in a private window, and record the results here.
