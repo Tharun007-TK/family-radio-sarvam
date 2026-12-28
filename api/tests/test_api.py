@@ -473,3 +473,13 @@ def test_fake_sarvam_makes_a_whole_show_locally_without_credits(monkeypatch, mak
         assert send_note(env, family["token"]).status_code == 201
         show = make_show(env, family["token"]).json()
         assert store.episodes[show["id"]]["status"] == "ready"
+
+
+def test_logs_keep_our_costs_and_errors_but_not_every_database_address(env):
+    """httpx logs each request's full address, which includes token hashes and family IDs. Those stay
+    out of the server logs. Our own cost and error lines still appear."""
+    import logging
+
+    assert logging.getLogger("httpx").getEffectiveLevel() == logging.WARNING
+    for ours in ("family_radio.sarvam", "family_radio.jobs", "family_radio.script", "family_radio.api"):
+        assert logging.getLogger(ours).isEnabledFor(logging.INFO)

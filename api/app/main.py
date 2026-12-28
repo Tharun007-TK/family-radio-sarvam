@@ -371,6 +371,9 @@ def create_app(store=None, sarvam_factory=None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         logging.basicConfig(level=logging.INFO)
+        # httpx logs every request's full address: token hashes, family and note IDs. Warnings only.
+        logging.getLogger("httpx").setLevel(logging.WARNING)
+        logging.getLogger("family_radio").setLevel(logging.INFO)  # our cost, progress and error lines
         if app.state.store is None:
             from app.store import SupabaseStore
             app.state.store = SupabaseStore()
