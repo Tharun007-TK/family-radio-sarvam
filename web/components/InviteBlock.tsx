@@ -29,8 +29,8 @@ function InviteQr({ link }: { link: string }) {
 
 /** The invite: the code, a QR code and a WhatsApp share button. Copying the link is there for laptops without WhatsApp.
  * The person who started the family can replace the code, which stops the old link and QR code. */
-export function InviteBlock({ family: given, firstTime = false, canReplace = false }: {
-  family: Family; firstTime?: boolean; canReplace?: boolean;
+export function InviteBlock({ family: given, canReplace = false }: {
+  family: Family; canReplace?: boolean;
 }) {
   const [family, setFamily] = useState(given);
   const [copied, setCopied] = useState(false);
@@ -76,7 +76,7 @@ export function InviteBlock({ family: given, firstTime = false, canReplace = fal
       <section className="relative flex flex-col gap-[18px] px-6 pb-[var(--pb)] pt-5 md:flex-1 md:justify-between md:px-[5%] md:pb-14 md:pt-7"
         style={{ "--pb": dp(300) } as CSSProperties}>
         <div>
-          <TextLink href="/today">{firstTime ? "Skip for now" : "Back to today"}</TextLink>
+          <TextLink href="/today">Back to today</TextLink>
         </div>
         <div className="flex flex-col gap-[18px] md:gap-6">
           <h1 className={heading.className} style={heading.style}>Now, bring everyone in.</h1>
