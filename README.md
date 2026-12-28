@@ -28,10 +28,17 @@ Kiran), not a real family.
    the note and record it again; it is sent only when they tap **Add to the show**.
 3. Anyone taps **Listen**. Family Radio makes one show for that language: a short host intro, then
    each person's own recording, then a closing line.
-4. The show ends with a suggestion: who to call, and why, taken from what that person said.
+4. The show ends with a suggestion: who to call, and why, taken from what that person said. A red
+   **Who to call** button opens the Call screen, which also opens by itself when the show ends.
+   **Call now** opens the phone's dialler and **WhatsApp** opens a chat; nothing is sent by itself.
+   On a laptop the number is shown with a Copy button. If that person has no number saved, the app
+   says so kindly and offers a WhatsApp reminder to send them.
 5. Finished shows stay under **Past shows**. Replaying one only fetches it, so it never uses credits.
    On Family, anyone who hasn't spoken today has a **Remind** link that opens WhatsApp with a short
    message; nothing is sent by itself.
+6. Optional: **Save my family with Google**. Guests can do everything without it. A saved family
+   opens on any phone after signing in, with its past shows; **My families** lists every family on
+   that account, and **Switch family** on Today moves between them.
 
 ```mermaid
 flowchart LR
@@ -88,20 +95,29 @@ These steps were run on 28 December 2026 on Windows with Git Bash.
 ```
 cd api
 uv sync
-uv run pytest                      # 145 tests, all with a fake Sarvam client: no credits spent
+uv run pytest                      # 265 tests, all with a fake Sarvam client: no credits spent
 uv run python -m app.cli episode --fake --note "Kiran=any-recording.m4a" --language ta-IN --out out
 ```
 The last command makes `out/episode_ta-IN.mp3` with beeps for the host voice and prints
 `Estimated Sarvam cost: Rs 0.00`.
 
 **The full app** needs your own Supabase project and Sarvam key:
-1. Supabase: follow [api/README.md](api/README.md) ("Set up Supabase"): two SQL files and two keys.
+1. Supabase: follow [api/README.md](api/README.md) ("Set up Supabase"): three SQL files and two keys.
 2. `cp api/.env.example api/.env` and fill in `SARVAM_API_KEY`, `SUPABASE_URL` and `SUPABASE_SECRET_KEY`.
    Add `FAKE_SARVAM=1` to try it without spending credits (canned words, beeps for voices; the server
    refuses to start with it on Render).
 3. `cd api && uv run uvicorn app.main:app --reload`
 4. `cd web && npm install && cp .env.example .env.local` (set `NEXT_PUBLIC_API_URL=http://localhost:8000`),
    then `npm run dev` and open http://localhost:3000.
+5. Optional, Google sign-in:
+   - In Google Cloud, create a project and an **External** app with only the `openid`, `email` and
+     `profile` scopes. Make a **Web application** client with this redirect URI:
+     `https://<your-project>.supabase.co/auth/v1/callback`. Authorized domains are your site's full
+     address and `<your-project>.supabase.co`. Publish the app so anyone can sign in.
+   - In Supabase, go to **Authentication → Sign In / Providers → Google**: paste the client ID and secret.
+     Under **URL Configuration**, add your site and `http://localhost:3000/**` to the redirect URLs.
+   - In `web/.env.local`, set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+     The API needs nothing new: it checks sign-ins with the project's public key from `SUPABASE_URL`.
 
 Deploying: [api/README.md](api/README.md) (Docker on Render) and [web/README.md](web/README.md) (Vercel).
 
@@ -111,6 +127,18 @@ Deploying: [api/README.md](api/README.md) (Docker on Render) and [web/README.md]
   stored. Invite codes are 10 random characters, and join attempts are limited. The person who
   started the family can replace the code, which stops the old link and QR code at once.
 - Audio sits in a private Supabase bucket and is played from signed links that expire within an hour.
+- **Google sign-in is optional.** From Google we get a name, email address, profile picture and
+  account number, used only to open your families on another phone. The API checks every sign-in
+  itself (signature, project, audience and expiry). The account comes only from that checked token,
+  never from anything the browser says, and the account must belong to the family on every request.
+  A member saved to one account can't be taken by another. The website holds only Supabase's
+  publishable key, which was checked to read no tables and no audio. Signing out keeps everything.
+  Delete everything of mine removes the link, and the account record once no family is left.
+- Phone numbers are saved in full international form (+91...). Numbers saved before 28 December
+  without a country code are never changed silently: Family asks the owner to confirm the country,
+  and until then the Call screen shows Call now but not WhatsApp.
+- The host never guesses anyone's gender: Tamil uses respectful forms (சொல்லிருக்காங்க, not
+  சொல்லிருக்காரு), and the other languages follow the same rule.
 - What is kept: the family name, each person's name, language and optional phone number, each note's
   recording, words, language and length, each show's script and audio, and the cost of each Sarvam
   request (with none of the family's words). Recordings and words are sent to Sarvam to be processed.
@@ -138,14 +166,16 @@ Deploying: [api/README.md](api/README.md) (Docker on Render) and [web/README.md]
   The fix (Cloudflare's `CF-Connecting-IP` header) is known but not yet made.
 - **Slow pages:** the Today page takes 1.5 to 2.5 seconds to load, because the database is in another region.
 - **No sample show yet** on the home page; the site says so instead.
+- **Google's sign-in screen shows the Supabase address** (`….supabase.co`), not "Family Radio";
+  showing our own address needs a paid custom domain. The Google app has no logo, because a logo needs
+  Google's review, which takes days.
 - **Tested in phone-sized browsers** and on the live site. TODO: real iPhone and Android results.
 
 ## What's next
 
 - Fix the visitor address, then turn the new-family limit back on.
-- **Use on another device:** a one-time QR code and link (random, five minutes, works once, never the
-  real login token) to sign in on a second phone, with a list of signed-in devices that can be removed.
-  Planned but left out to keep the deadline.
+- **Another device without Google:** a one-time QR code or link (random, five minutes, works once)
+  for people who don't want a Google account. Google sign-in covers this for now.
 - A native speaker's check of the Hindi, Telugu, Kannada and Malayalam shows.
 - A weekly show, and a reminder when someone has not spoken for a few days.
 - Move the server next to the database to make pages faster.

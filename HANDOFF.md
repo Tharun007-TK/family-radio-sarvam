@@ -1,6 +1,6 @@
 # Handoff
 
-State of Family Radio on 28 December 2026. Phases 1 to 4 are built and live. Phase 5 (finish and submit)
+State of Family Radio on 28 December 2026 (evening). Phases 1 to 4 and Prompts 6, 7A and 7B are built and live. Phase 5 (finish and submit)
 is in progress: the fixes from the audit and the README are done; the final check is due on 29 December.
 
 ## Live links
@@ -9,13 +9,17 @@ is in progress: the fixes from the audit and the README are done; the final chec
 - Repository (public): https://github.com/Tharun007-TK/family-radio-sarvam
 - Database and audio: Supabase. Tables `families`, `members`, `notes`, `episodes`, `sarvam_costs`,
   with row level security and no policies (only the API's secret key can read them). One private
-  bucket `audio`. Migrations `0001` and `0002` in `supabase/migrations/`.
+  bucket `audio`. Migrations `0001` to `0003` in `supabase/migrations/`, all applied to the live
+  database. `0003` adds `members.auth_user_id` for Google sign-in.
+- Sign-in: Supabase Auth with Google. Google Cloud project "Family Radio", published (In production),
+  with only the email and profile scopes and no logo. The client secret is only in Supabase.
 
 The free Render server sleeps when idle. The first request after a quiet spell takes up to a minute;
 the web app shows a "waking up" message and retries for 90 seconds.
 
 ## Passed (checked)
-- **Tests:** 211 pass with the fake Sarvam client (28 Dec, after Prompt 6). Web: lint, type check and production build pass.
+- **Tests:** 265 pass with the fake Sarvam client (28 Dec, after Prompts 7A and 7B, three runs in a
+  row). Web: lint, type check and production build pass.
 - **Live full flow, 28 Dec, with a brand-new family and real Sarvam** (before the last fixes below):
   create, record a Tamil note, a Tamil show (Tamil title, thinking off, first try) and an English show
   (English title and reason, first try); a second member sees "Who to call" and the Call screen.
@@ -93,8 +97,10 @@ More detail: `api/README.md` (Supabase, Render) and `web/README.md` (Vercel, pho
 - `SUPABASE_DB_URL` exists only in the local `api/.env`, for running migrations. It gives full control
   of the database: never add it to Render, Vercel or Git.
 
-**Web** (Vercel settings, `web/.env.local` locally): `NEXT_PUBLIC_API_URL`. Next.js bakes it in at
-build time, so redeploy after changing it.
+**Web** (Vercel settings, `web/.env.local` locally): `NEXT_PUBLIC_API_URL`, and for Google sign-in
+`NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (both public; sign-in is hidden
+when they are empty). Next.js bakes them in at build time, so redeploy after changing them. The
+secret key never goes in `web/`.
 
 ## Decisions that differ from CLAUDE.md or PLAN.md
 - **The show title and call reason are in the show's language** (decided 28 December, replacing an
@@ -135,9 +141,47 @@ build time, so redeploy after changing it.
 - **Not yet checked:** scanning the QR with a real phone camera; a native speaker's view of the four
   new languages; replaying a show made before 26 December (no timeline) on the live site.
 
+## Added on 28 December (evening)
+- **Prompt 7A, calling and phone numbers:**
+  - **Call screen:** Call now (dialler); WhatsApp (a chat, nothing sent); on a laptop, the number with
+    Copy. With no number: a kind message and a WhatsApp reminder.
+  - **Who to call** is a red button on the Show screen. It is hidden when the listener is the person
+    suggested.
+  - **Phone field:** a country code box, starting on +91, on Create, Join and Edit. The API saves
+    `+<code><number>` (8 to 15 digits) and refuses a number without a country code.
+  - **Older numbers without a code** are never changed silently. Family asks the owner which country
+    they're from; until then WhatsApp is hidden. `PATCH /me` changes only the fields sent.
+  - **Gender:** the script never guesses anyone's gender, in every language.
+  - **Dial:** the laptop dial uses 18 degrees between stations, so all six languages show. Before,
+    only four or five did. The phone keeps 360/11.
+- **Prompt 7B, optional Google accounts:**
+  - **How a sign-in is checked:** the API checks each Supabase sign-in token itself, with the project's
+    public ES256 key from its JWKS address (`app/accounts.py`). A signed-in request sends the token
+    and `X-Family-Id`. The API opens that family only if the account is linked to one of its members.
+  - **New routes:** `GET /account/families`; `POST /account/link` (guest token plus `X-Account-Token`).
+    Create and Join link at once when signed in.
+  - **Linking rules:** a linked member can't be taken by another account, and an account has one place
+    per family (a unique index).
+  - **Deleting:** Delete everything of mine removes the account record once no family is left.
+  - **Website:** Save my family with Google, My families (`/account`), and Switch family on Today.
+    Someone signed in who creates a family sees their families first. Expired and cancelled sign-in
+    screens. The Privacy page is updated.
+  - **Before the publishable key went live:** read-only SQL confirmed RLS is on with no policies on all
+    5 tables and a private bucket. A live test with the key read 0 rows, while the database held 8
+    families and 23 audio files. The key could not list or open audio, or reach the auth schema.
+  - **Checked by hand:**
+    - On the PC: a real Google sign-in, and the cancelled screen.
+    - On the user's phone, live: guest to account, second device, two families, another person's
+      account, sign out, and delete. The user reported no problems.
+  - **Fix found on the way:** the Google redirect URI must be exactly
+    `https://<project>.supabase.co/auth/v1/callback`. The authorized domains must be the full addresses
+    (`familyradio.vercel.app`, `<project>.supabase.co`), not `vercel.app`.
+
 ## Next things
 1. **Final check (29 Dec):** the full live flow with a brand-new family (about Rs 2), then open every
    submitted link in a private window, and record the results here.
 2. Set the Render Health Check Path to `/health`.
 3. Record the demo video, add its link to README.md, and add the sample show if the voices are ready.
 4. After the deadline: the visitor address fix, then turn the new-family limit back on.
+5. Real-phone checks still open: scan the invite QR with a phone camera; a native speaker's view of
+   Hindi, Telugu, Kannada and Malayalam (including the new no-gender rule).
