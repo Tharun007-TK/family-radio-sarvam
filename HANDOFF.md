@@ -220,6 +220,22 @@ secret key never goes in `web/`.
     API also works with the new website.
   - Or in Git: `git revert 1f9d512..6f42443` and push, which redeploys both.
 
+## Added on 28 December (night): Prompt 8B first pass, the landing page
+- **Opening**, the same on phones and laptops: "Your family, on air." (always broken after the comma),
+  one line, Start your family and I have an invite. The laptop nav doesn't repeat the main button there.
+- **Phones** now get the full page: how it works, the six languages in their own scripts, three
+  privacy promises (shared with the Privacy page from `web/lib/promises.ts`), and the footer.
+- **Sample show** in `web/public/sample/`: one real 14-second Tamil note by its owner, who agreed to it
+  being public, and a Tamil and an English show made from it on the live site (about Rs 1.70; the
+  test family was deleted). The host calls the speaker "Kavi", a made-up name.
+- **The Dial** plays the sample on the landing page. Turning it during the note carries on from the
+  same second in the other language. **The bar** shows who speaks when; its heading says "Mostly
+  family" only when the numbers do (this sample is 14 of 39 seconds family).
+- Links and controls that need the sample (nav Listen, Hear a sample show, the Dial, the bar) appear
+  only once `sample.json` exists.
+- **To check by ear:** the English closing ("...so they can learn how to make this sambar next time")
+  is a little off.
+
 ## Next things
 1. **Final check (29 Dec):** the full live flow with a brand-new family (about Rs 2), then open every
    submitted link in a private window, and record the results here.
