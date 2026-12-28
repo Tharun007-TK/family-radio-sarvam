@@ -15,9 +15,21 @@ const notoKannada = Noto_Sans_Kannada({ variable: "--font-noto-kannada", subsets
 const notoMalayalam = Noto_Sans_Malayalam({ variable: "--font-noto-malayalam", subsets: ["malayalam"], weight: ["500", "600"], preload: false });
 const fontVars = [familjen, notoTamil, notoDevanagari, notoTelugu, notoKannada, notoMalayalam].map((f) => f.variable).join(" ");
 
+// Link previews (WhatsApp, Messages...) need full addresses for the picture. Set NEXT_PUBLIC_SITE_URL to
+// the public address; on Vercel the production address is used when it isn't set.
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL
+  || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
+const DESCRIPTION = "Your family's voice notes, turned into one small radio show in your language.";
+
 export const metadata: Metadata = {
-  title: "Family Radio",
-  description: "Your family's voice notes, turned into one small radio show in your language.",
+  metadataBase: new URL(SITE_URL),
+  // Each page sets its own title: "Today · Family Radio".
+  title: { default: "Family Radio", template: "%s · Family Radio" },
+  description: DESCRIPTION,
+  // The picture comes from app/opengraph-image.tsx.
+  // No og:title here: then a preview uses each page's own title.
+  openGraph: { type: "website", siteName: "Family Radio", description: DESCRIPTION },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {

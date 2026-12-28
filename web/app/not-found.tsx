@@ -3,6 +3,8 @@ import { SiteCoil, SiteNav } from "@/components/Site";
 import { Arrow } from "@/components/ui";
 import { COLORS, sitePad } from "@/lib/design";
 
+export const metadata = { title: "Nothing on this station" };
+
 export default function NotFound() {
   return (
     <main className={`on-dark relative flex min-h-dvh flex-col justify-between gap-[72px] overflow-hidden bg-kumkum pb-14 pt-7 text-white ${sitePad}`}>

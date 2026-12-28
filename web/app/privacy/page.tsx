@@ -34,7 +34,7 @@ const PROMISES = [
   { title: "No copied voices", text: "The host is a synthetic voice. We never imitate a family member's voice." },
 ];
 
-export const metadata = { title: "Privacy · Family Radio" };
+export const metadata = { title: "Privacy" };
 
 export default function Privacy() {
   return (
