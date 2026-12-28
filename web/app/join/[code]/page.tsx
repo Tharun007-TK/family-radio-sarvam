@@ -1,6 +1,5 @@
 "use client";
 
-import { PhoneField, phoneFrom } from "@/components/PhoneField";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import type { CSSProperties } from "react";
@@ -42,7 +41,6 @@ function JoinForm() {
         method: "POST",
         json: {
           invite_code: code, name: form.get("name"), language,
-          phone: phoneFrom(form),
         },
         withAccount: true, // someone already signed in has this family saved to their account at once
       }, setSlow);
@@ -104,7 +102,6 @@ function JoinForm() {
             {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
           </select>
         </Field>
-        <PhoneField label="Phone number, if you want calls" hint="Only your family sees it. Change +91 if your number is from another country." />
         <ErrorText message={error} />
         {inMyFamilies && <TextLink href="/account">Open My families</TextLink>}
         <Waking show={slow} />

@@ -1,6 +1,5 @@
 "use client";
 
-import { PhoneField, phoneFrom } from "@/components/PhoneField";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -75,7 +74,6 @@ export default function CreateFamily() {
         json: {
           // One field less: the family is named after the person who starts it, and can be renamed on Family.
           family_name: `${name}'s family`, name, language,
-          phone: phoneFrom(form),
           request_id: requestId.current,
         },
         withAccount: true, // someone already signed in has the new family saved to their account at once
@@ -157,7 +155,6 @@ export default function CreateFamily() {
             <input name="name" required maxLength={40} autoComplete="given-name" className={inputClass} />
           </Field>
           <LanguageChoice value={language} onChange={(code) => { chosen.current = true; setLanguage(code); }} />
-          <PhoneField label="Phone number, if you want calls" hint="Only your family sees it. Change +91 if your number is from another country." />
           </fieldset>
           <ErrorText message={error} />
           {/* Phone: the waking line sits above the button, which stays put at the bottom. */}

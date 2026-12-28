@@ -9,6 +9,7 @@ import { Phone } from "@/components/Phone";
 import { WideCoil, wideTitle } from "@/components/Wide";
 import { PauseIcon, PlayIcon } from "@/components/Recorder";
 import { StateScreen } from "@/components/StateScreen";
+import { PhoneAsk, shouldAskPhone } from "@/components/PhoneAsk";
 import { Arrow, Button, ButtonLink, TextLink, Waking } from "@/components/ui";
 import { COLORS, dp, lp } from "@/lib/design";
 import {
@@ -46,6 +47,10 @@ function Show({ me }: { me: Me }) {
   const [view, setView] = useState<View>({ kind: "starting" });
   const [slow, setSlow] = useState(false);
   const run = useRef(0); // ignore answers from an older request after the language changes
+  // After someone's first note, while the show is made: may the family call them? Asked once per phone.
+  const [askPhone] = useState(() => !pastId && !me.member.phone && me.notes.some((n) => n.member_id === me.member.id)
+    && shouldAskPhone(me.member.id));
+  const typing = useRef(false); // the number box is open: don't start playing or move them away
 
   const handleError = useCallback((e: unknown) => {
     if (e instanceof OfflineError) setView({ kind: "offline" });
@@ -127,7 +132,8 @@ function Show({ me }: { me: Me }) {
     const step = view.kind === "starting" ? 0 : STEP_OF[view.episode.status] ?? 0;
     return phone(
       <Making step={step} slow={slow} episode={view.kind === "made" ? view.episode : null} takeFocus={dialUsed}
-        onPlay={() => view.kind === "made" && setView({ kind: "ready", episode: view.episode, autoPlay: true })} />
+        onPlay={() => view.kind === "made" && setView({ kind: "ready", episode: view.episode, autoPlay: true })}
+        ask={askPhone ? <PhoneAsk memberId={me.member.id} onTyping={(t) => { typing.current = t; }} /> : null} />
     );
   }
   if (view.kind === "call") {
@@ -210,8 +216,9 @@ function showSummary(episode: Episode): string {
   return `${voices} ${voices === 1 ? "voice" : "voices"}, ${seconds} seconds, ${inLanguage}.`;
 }
 
-function Making({ step, slow, episode, takeFocus, onPlay }: {
+function Making({ step, slow, episode, takeFocus, onPlay, ask }: {
   step: number; slow: boolean; episode: Episode | null; takeFocus: boolean; onPlay: () => void;
+  ask: ReactNode; // the phone number question, below the progress so it never covers it
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -226,7 +233,8 @@ function Making({ step, slow, episode, takeFocus, onPlay }: {
   // Phone: everything at the bottom. From 768 px: the step bottom-left under the coil, the rest bottom-right.
   return (
     <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-ink text-white" aria-busy={!ready}>
-      <Coil color={COLORS.turmeric} spin={!ready} at={{ left: -45, top: 60, size: 480 }} className="md:hidden" />
+      {/* With the phone question below, a smaller coil leaves room for it. */}
+      <Coil color={COLORS.turmeric} spin={!ready} at={ask ? { left: -40, top: -150, size: 380 } : { left: -45, top: 60, size: 480 }} className="md:hidden" />
       <WideCoil color={COLORS.turmeric} spin={!ready} />
       <div className="relative mt-auto flex flex-col gap-5 px-6 pb-7 md:grid md:grid-cols-2 md:items-end md:gap-x-[8%] md:px-[5%] md:pb-14 md:pt-[50dvh]">
         <h1 ref={title} tabIndex={-1} className={`${heading.className} min-h-[var(--mh)] outline-none md:min-h-0`}
@@ -251,6 +259,7 @@ function Making({ step, slow, episode, takeFocus, onPlay }: {
               <TextLink href="/today">Back to today</TextLink>
             )}
           </div>
+          {ask}
         </div>
       </div>
     </main>
