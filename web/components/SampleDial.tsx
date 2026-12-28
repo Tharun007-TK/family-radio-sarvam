@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Dial } from "./Dial";
 import { PauseIcon, PlayIcon } from "./Recorder";
 import { LANGUAGES } from "@/lib/api";
+import { voiceColor } from "./Site";
 import { dp, lp } from "@/lib/design";
 import type { Sample, SampleShow } from "@/lib/sample";
 
@@ -29,6 +30,7 @@ type Player = {
   current: number; // the part playing now
   play: () => void;
   toggle: () => void;
+  seek: (seconds: number) => void; // jump there and play
   turnTo: (language: string) => void;
 };
 
@@ -47,6 +49,12 @@ export function SamplePlayer({ sample, children }: { sample: Sample; children: R
   const [now, setNow] = useState(0);
   const show = sample.shows.find((s) => s.language === language) ?? sample.shows[0];
 
+  // After turning the dial while playing: the new show's file isn't loaded (preload="none"), so start it.
+  // Loading it fires onLoaded, which moves to the same place.
+  useEffect(() => {
+    if (resume.current?.play) audio.current?.play().catch(() => undefined);
+  }, [show.audio]);
+
   function play() {
     setStarted(true);
     audio.current?.play().catch(() => undefined);
@@ -55,6 +63,16 @@ export function SamplePlayer({ sample, children }: { sample: Sample; children: R
   function toggle() {
     if (audio.current?.paused) play();
     else audio.current?.pause();
+  }
+
+  function seek(at: number) {
+    const el = audio.current;
+    if (!el) return;
+    setStarted(true);
+    setNow(at);
+    if (el.readyState >= 1) el.currentTime = at;
+    else resume.current = { at, play: true }; // not loaded yet: onLoaded moves there
+    el.play().catch(() => undefined);
   }
 
   function turnTo(code: string) {
@@ -81,7 +99,7 @@ export function SamplePlayer({ sample, children }: { sample: Sample; children: R
     if (r.play) el.play().catch(() => undefined);
   }
 
-  const value: Player = { sample, show, playing, started, current: partAt(show, now), play, toggle, turnTo };
+  const value: Player = { sample, show, playing, started, current: partAt(show, now), play, toggle, seek, turnTo };
   return (
     <PlayerContext.Provider value={value}>
       {children}
@@ -116,5 +134,41 @@ export function PlayerDial({ variant }: { variant: "phone" | "laptop" }) {
         {p.playing ? <PauseIcon className="size-[35%]" /> : <PlayIcon className="size-[35%]" />}
       </button>
     </Dial>
+  );
+}
+
+/** Who speaks when, for the show the dial is on: each part as wide as it is long. Family voices in
+ * colour, the host in black. A red pointer marks whoever is speaking; tapping a part plays from there. */
+export function PlayerBar() {
+  const p = useSamplePlayer();
+  if (!p) return null;
+  const { show } = p;
+  return (
+    <div className="flex flex-col gap-2">
+      <ol className="flex h-[132px] md:h-[200px]" aria-label={`Who speaks when, in the ${languageName(show.language)} show`}>
+        {show.parts.map((part, i) => {
+          // A part lasts until the next one starts, so the short pauses belong to the part before.
+          const end = show.parts[i + 1]?.start ?? part.end;
+          const seconds = Math.round(part.end - part.start);
+          const who = part.kind === "note" ? part.name : "Host";
+          const on = p.started && i === p.current;
+          return (
+            <li key={i} className="relative flex min-w-0" style={{ flex: `${end - part.start} 1 0px` }}>
+              {on && (
+                <svg viewBox="0 0 28 30" aria-hidden="true" className="absolute left-1/2 top-0 z-10 h-[22px] w-[20px] -translate-x-1/2">
+                  <path d="M0 0 H28 L14 30 Z" fill="#d7301f" />
+                </svg>
+              )}
+              <button type="button" onClick={() => p.seek(part.start)} aria-current={on ? "true" : undefined}
+                aria-label={`${who}, ${seconds} seconds. Play from here.`}
+                className={`flex w-full min-w-0 flex-col justify-end gap-1 overflow-hidden px-2 pb-3 pt-8 text-left font-semibold md:px-3 md:pb-4 ${part.kind === "note" ? voiceColor(show, part.name) : "bg-ink text-white"}`}>
+                <span className={`truncate text-[17px] md:text-[20px] ${on ? "underline decoration-[3px] underline-offset-4" : ""}`}>{who}</span>
+                <span className="text-[17px] tabular-nums">{seconds}s</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }

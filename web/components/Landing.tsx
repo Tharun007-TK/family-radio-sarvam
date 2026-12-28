@@ -5,15 +5,15 @@ import Link from "next/link";
 import { Coil } from "@/components/Coil";
 import { Phone } from "@/components/Phone";
 import { HowItWorks } from "@/components/landing/HowItWorks";
-import { PlayerDial, SamplePlayer, useNowSpeaking, useSamplePlayer } from "@/components/SampleDial";
+import { PlayerBar, PlayerDial, SamplePlayer, useNowSpeaking, useSamplePlayer } from "@/components/SampleDial";
 import { PauseIcon, PlayIcon } from "@/components/Recorder";
 import { useSignedIn } from "@/components/SaveFamily";
-import { ShowBar, SiteCoil, SiteFooter, SiteNav, useMember } from "@/components/Site";
+import { SiteCoil, SiteFooter, SiteNav, useMember } from "@/components/Site";
 import { ButtonLink, TextLink } from "@/components/ui";
 import { ACCOUNTS_ON, LANGUAGES, wakeApi } from "@/lib/api";
 import { COLORS, dp, sitePad } from "@/lib/design";
 import { SHORT_PROMISES } from "@/lib/promises";
-import { familySeconds, showSeconds, useSample, type SampleShow } from "@/lib/sample";
+import { familySeconds, showSeconds, useSample } from "@/lib/sample";
 
 // The landing page, at / for new visitors and at /welcome for everyone.
 // The opening is one section for phones and laptops. Until the rest is redesigned, the sections after it
@@ -25,6 +25,7 @@ export function Landing() {
   const page = (
     <>
       <Opening />
+      <OneShow />
       <HowItWorks />
       <Phone className="md:hidden">
         <PhoneMore />
@@ -129,13 +130,8 @@ function Opening() {
 /** The rest of the phone landing page: the sample show (once it exists), how it works, the languages,
  * privacy, and the ending. */
 function PhoneMore() {
-  const sample = useSample();
-  const show = sample.kind === "ready" ? sample.sample.shows[0] : null;
   return (
     <>
-      {show && <MostlyFamily show={show} phone />}
-
-
       <section aria-labelledby="lang-title" className="flex flex-col gap-6 px-6 pb-14 pt-12">
         <h2 id="lang-title" className="text-[40px] font-semibold leading-[0.95] tracking-[-0.035em]">Tune in to your language</h2>
         <p className="text-[18px] leading-[1.4]">The host speaks your language. Everyone&apos;s own voice stays as it is.</p>
@@ -171,22 +167,25 @@ function PhoneMore() {
   );
 }
 
-/** Who speaks when: the show as a bar, each part as wide as it is long. */
-function MostlyFamily({ show, phone = false }: { show: SampleShow; phone?: boolean }) {
+/** One show: who speaks and for how long, from the real sample. Only once the sample exists. */
+function OneShow() {
+  const player = useSamplePlayer();
+  if (!player) return null;
+  const show = player.show;
   // Only claim "mostly family" when the numbers say so: a sample with one short note is mostly host.
   const mostly = familySeconds(show) * 2 >= showSeconds(show);
   return (
-    <section className={`flex flex-col ${phone ? "gap-6 px-6 py-12" : `gap-9 py-20 ${sitePad}`}`}>
-      <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-5">
-        <h2 className={`max-w-[640px] font-semibold leading-[0.95] tracking-[-0.04em] ${phone ? "text-[40px]" : "text-[clamp(40px,5.4vw,68px)]"}`}>
+    <section aria-labelledby="one-show" className="flex flex-col gap-6 bg-white px-6 pb-4 pt-14 text-ink md:gap-9 md:px-[5%] md:pt-20">
+      <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-4">
+        <h2 id="one-show" className="max-w-[640px] text-[40px] font-semibold leading-[0.95] tracking-[-0.04em] md:text-[clamp(40px,5vw,68px)]">
           {mostly ? <>Mostly family.<br />A little host.</> : <>Your real voice,<br />in the middle.</>}
         </h2>
-        <p className={`max-w-[380px] leading-[1.4] ${phone ? "text-[18px]" : "text-[19px]"}`}>
-          One {showSeconds(show)}-second show. Your family speaks for {familySeconds(show)} seconds.
-          {mostly ? " The host, in black, only links them together." : " The host, in black, opens, introduces and closes it."}
+        <p className="max-w-[400px] text-[18px] leading-[1.4] md:text-[19px]">
+          One {showSeconds(show)}-second show. Your family speaks for {familySeconds(show)} seconds, in colour.
+          The host, in black, {mostly ? "only links them together" : "opens, introduces and closes it"}. Tap a part to hear it.
         </p>
       </div>
-      <ShowBar show={show} height={phone ? 120 : 220} />
+      <PlayerBar />
     </section>
   );
 }
@@ -199,7 +198,7 @@ function WebsiteHome() {
     <div className="bg-white text-ink">
 
 
-      {show && <MostlyFamily show={show} />}
+
 
       <section className={`flex flex-col gap-7 pb-[88px] ${show ? "" : "pt-20"} ${sitePad}`}>
         <h2 className="text-2xl font-semibold tracking-[-0.02em]">Tune in to your language</h2>
