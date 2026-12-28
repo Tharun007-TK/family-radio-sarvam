@@ -51,6 +51,11 @@ function Show({ me }: { me: Me }) {
   const [askPhone] = useState(() => !pastId && !me.member.phone && me.notes.some((n) => n.member_id === me.member.id)
     && shouldAskPhone(me.member.id));
   const typing = useRef(false); // the number box is open: don't start playing or move them away
+  // The show starts by itself at most once per visit, and only if they are still here, the page is
+  // visible and they aren't typing. Otherwise: "Your show is ready." with one large Play button.
+  const autoPlayed = useRef(false);
+  const mayAutoPlay = useCallback(() => !pastId && !autoPlayed.current && !typing.current
+    && document.visibilityState === "visible", [pastId]);
 
   const handleError = useCallback((e: unknown) => {
     if (e instanceof OfflineError) setView({ kind: "offline" });
@@ -72,12 +77,19 @@ function Show({ me }: { me: Me }) {
     if (run.current !== myRun) return;
     if (current.status === "ready") {
       setLastShow(current.id);
-      // A show made just now gets its "ready" moment; a show that already existed plays straight away.
-      setView(wasMadeNow ? { kind: "made", episode: current } : { kind: "ready", episode: current, autoPlay: false });
+      if (mayAutoPlay()) {
+        autoPlayed.current = true; // even if the browser then blocks it: never a second try
+        setView({ kind: "ready", episode: current, autoPlay: true });
+      } else {
+        setView(wasMadeNow ? { kind: "made", episode: current } : { kind: "ready", episode: current, autoPlay: false });
+      }
     } else {
       setView({ kind: "failed", message: current.error || "The show didn't come together." });
     }
-  }, []);
+  }, [mayAutoPlay]);
+
+  // Leaving the screen stops the status checks, so nothing starts after they've gone.
+  useEffect(() => () => { run.current++; }, []);
 
   const start = useCallback(async (lang: ShowLanguage) => {
     const myRun = ++run.current;
@@ -197,7 +209,8 @@ function Show({ me }: { me: Me }) {
     <Ready me={me} episode={view.episode} autoPlay={view.autoPlay} past={Boolean(pastId)}
       language={pastId ? (view.episode.language as ShowLanguage) : language} focusDial={dialUsed}
       onLanguage={(l) => { setDialUsed(true); setLanguage(l); }}
-      onCall={() => setView({ kind: "call", episode: view.episode })} />
+      onCall={() => setView({ kind: "call", episode: view.episode })}
+      onBlocked={() => setView({ kind: "made", episode: view.episode })} />
   );
 }
 
@@ -299,9 +312,10 @@ function partAt(timeline: TimelinePart[] | undefined, seconds: number): Timeline
   return found;
 }
 
-function Ready({ me, episode, autoPlay, past, language, focusDial, onLanguage, onCall }: {
+function Ready({ me, episode, autoPlay, past, language, focusDial, onLanguage, onCall, onBlocked }: {
   me: Me; episode: Episode; autoPlay: boolean; past: boolean; language: ShowLanguage;
   focusDial: boolean; onLanguage: (l: ShowLanguage) => void; onCall: () => void;
+  onBlocked: () => void; // the browser wouldn't start the sound by itself
 }) {
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -341,10 +355,16 @@ function Ready({ me, episode, autoPlay, past, language, focusDial, onLanguage, o
     else el.pause();
   }
 
+  const tried = useRef(false);
   useEffect(() => {
-    // "Play the show" on the Making screen was the tap; start playing as soon as this screen opens.
-    if (autoPlay) audio.current?.play().catch(() => undefined);
-  }, [autoPlay]);
+    // Start playing as soon as this screen opens: after "Play the show", or by itself once the show is
+    // ready. If the browser blocks sound that wasn't started by a tap, show the one large Play button.
+    if (!autoPlay || tried.current) return;
+    tried.current = true;
+    audio.current?.play().catch((e: DOMException) => { if (e.name === "NotAllowedError") onBlocked(); });
+    // Only when this screen first appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const linkClass = "inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4";
   const nav = (

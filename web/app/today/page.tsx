@@ -8,7 +8,8 @@ import { MeGate } from "@/components/MeGate";
 import { Phone } from "@/components/Phone";
 import { WideCoil, wideTitle } from "@/components/Wide";
 import { Recorder } from "@/components/Recorder";
-import { Arrow } from "@/components/ui";
+import { StateScreen } from "@/components/StateScreen";
+import { Arrow, ButtonLink, TextLink } from "@/components/ui";
 import { COLORS, dp } from "@/lib/design";
 import { forgetRecordOnArrival, languageName, shouldRecordOnArrival, type Me } from "@/lib/api";
 
@@ -78,6 +79,7 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
   // Straight to the recorder after "Record your first note" on the ready screen.
   const [arrival] = useState(shouldRecordOnArrival); // "Your family is ready.", straight after Create
   const [recording, setRecording] = useState(arrival !== null);
+  const [sent, setSent] = useState(false); // just added a note: "You're on today's show."
   useEffect(() => forgetRecordOnArrival(), []);
   const speakers = speakersOf(me);
   const iSpoke = speakers.some((s) => s.id === me.member.id);
@@ -87,11 +89,33 @@ function Today({ me, reload }: { me: Me; reload: () => Promise<void> }) {
       <Phone wide>
         <Recorder notice={arrival}
           onClose={() => setRecording(false)}
-          onSent={async () => {
+          onSent={() => {
             setRecording(false);
-            await reload();
+            setSent(true);
+            reload(); // in the background: Today is up to date when they come back to it
           }}
         />
+      </Phone>
+    );
+  }
+
+  if (sent) {
+    // One main action. Someone still alone in the family is offered the invite too.
+    const alone = me.members.length === 1;
+    return (
+      <Phone wide>
+        <StateScreen look="turmeric" title="You're on today's show."
+          actions={<>
+            <ButtonLink tone="ink" href="/show" icon={<PlayIcon />}>Listen now</ButtonLink>
+            <div className="flex flex-col items-start">
+              {alone && <TextLink href="/family?invite=1">Invite your family</TextLink>}
+              <TextLink onClick={() => setSent(false)}>Back to today</TextLink>
+            </div>
+          </>}>
+          <p>{alone
+            ? "Your voice starts the show. Invite your family, so they can add theirs."
+            : `Everyone in ${me.family.name} will hear you today.`}</p>
+        </StateScreen>
       </Phone>
     );
   }

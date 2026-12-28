@@ -118,7 +118,8 @@ function EditDetails({ me, done }: { me: Me; done: (saved: boolean) => void }) {
 
 function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
   const router = useRouter();
-  const [inviting, setInviting] = useState(false);
+  // /family?invite=1 ("Invite your family" after the first note) opens the invite straight away.
+  const [inviting, setInviting] = useState(() => new URLSearchParams(window.location.search).get("invite") === "1");
   const [editing, setEditing] = useState(false);
   const [languageError, setLanguageError] = useState<string | null>(null);
   const [listenIn, setListen] = useState<ShowLanguage>(() => getListenIn(me.member.language));
