@@ -6,9 +6,10 @@ import { Coil } from "@/components/Coil";
 import { Phone } from "@/components/Phone";
 import { useSignedIn } from "@/components/SaveFamily";
 import { ShowBar, SiteCoil, SiteFooter, SiteNav, useMember } from "@/components/Site";
-import { ButtonLink } from "@/components/ui";
-import { ACCOUNTS_ON, wakeApi } from "@/lib/api";
+import { ButtonLink, TextLink } from "@/components/ui";
+import { ACCOUNTS_ON, LANGUAGES, wakeApi } from "@/lib/api";
 import { COLORS, dp, sitePad } from "@/lib/design";
+import { SHORT_PROMISES } from "@/lib/promises";
 import { familySeconds, showSeconds, useSample } from "@/lib/sample";
 
 // The landing page, at / for new visitors and at /welcome for everyone.
@@ -20,6 +21,7 @@ export function Landing() {
     <>
       <Phone className="md:hidden">
         <PhoneHome />
+        <PhoneMore />
       </Phone>
       <div className="hidden md:block">
         <WebsiteHome />
@@ -77,6 +79,58 @@ function PhoneHome() {
         <OpeningButtons />
       </div>
     </main>
+  );
+}
+
+/** The rest of the phone landing page: how it works, the languages, privacy, and the ending. */
+function PhoneMore() {
+  return (
+    <>
+      <section aria-labelledby="how-title" className="flex flex-col">
+        <h2 id="how-title" className="px-6 pb-6 pt-14 text-[40px] font-semibold leading-[0.95] tracking-[-0.035em]">How it works</h2>
+        {STEPS.map((s) => (
+          <div key={s.title} className={`on-dark flex min-h-[240px] flex-col justify-between gap-8 px-6 py-7 text-white ${s.bg}`}>
+            <h3 className="text-[64px] font-semibold leading-[0.88] tracking-[-0.04em]">{s.title}</h3>
+            <p className="text-[18px] leading-[1.4]">{s.text}</p>
+          </div>
+        ))}
+        <div className="px-6 pt-4">
+          <TextLink href="/how">More about how it works</TextLink>
+        </div>
+      </section>
+
+      <section aria-labelledby="lang-title" className="flex flex-col gap-6 px-6 pb-14 pt-12">
+        <h2 id="lang-title" className="text-[40px] font-semibold leading-[0.95] tracking-[-0.035em]">Tune in to your language</h2>
+        <p className="text-[18px] leading-[1.4]">The host speaks your language. Everyone&apos;s own voice stays as it is.</p>
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-6">
+          {LANGUAGES.map((l) => (
+            <li key={l.code} lang={l.code} className="flex flex-col border-t-[3px] border-ink pt-3">
+              <span className="font-mixed text-[28px] font-semibold leading-[1.45]">{l.native}</span>
+              {l.native !== l.name && <span className="text-[17px]" lang="en">{l.name}</span>}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="privacy-title" className="flex flex-col gap-8 bg-lotus px-6 pb-12 pt-12 text-ink">
+        <h2 id="privacy-title" className="text-[44px] font-semibold leading-[0.92] tracking-[-0.04em]">
+          What&apos;s said at home stays at home.
+        </h2>
+        <ul className="flex flex-col gap-6">
+          {SHORT_PROMISES.map((p) => (
+            <li key={p.title} className="flex flex-col gap-2 border-t-[3px] border-ink pt-3">
+              <h3 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.02em]">{p.title}</h3>
+              <p className="text-[18px] leading-[1.4]">{p.text}</p>
+            </li>
+          ))}
+        </ul>
+        <div>
+          <TextLink href="/privacy">Read all of our privacy promises</TextLink>
+        </div>
+      </section>
+
+      <SiteFooter pad="px-6" />
+    </>
   );
 }
 

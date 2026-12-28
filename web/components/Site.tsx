@@ -83,10 +83,11 @@ export function SiteNav({ dark = false, current, button = true }: { dark?: boole
 }
 
 /** The ink footer on every website page. */
-export function SiteFooter() {
+// `pad`: the side padding, so the footer lines up with the page above it.
+export function SiteFooter({ pad = sitePad }: { pad?: string }) {
   const member = useMember();
   return (
-    <footer className={`on-dark relative flex flex-col gap-[72px] overflow-hidden bg-ink pb-9 pt-16 text-white ${sitePad}`}>
+    <footer className={`on-dark relative flex flex-col gap-[72px] overflow-hidden bg-ink pb-9 pt-16 text-white ${pad}`}>
       <SiteCoil color={COLORS.kumkum} right={-120} top={-150} size={520} />
       <div className="relative flex flex-col items-start gap-7">
         <h2 className="text-[clamp(48px,7vw,96px)] font-semibold leading-[0.9] tracking-[-0.04em]">
