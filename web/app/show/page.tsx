@@ -146,6 +146,7 @@ function Show({ me }: { me: Me }) {
   // A turn lands on one language. If today's show in that language already exists, it opens (nothing is
   // made, so no credits). If not, nothing happens until they tap "Make the show in ...". The current
   // show keeps playing until the new one is ready.
+  const [picked, setPicked] = useState<ShowLanguage | null>(null); // where the dial is, at once, while we look
   const [offer, setOffer] = useState<ShowLanguage | null>(null); // the language with no show yet
   const [making, setMaking] = useState<{ language: ShowLanguage; error?: string } | null>(null);
   const turnRun = useRef(0);
@@ -156,6 +157,7 @@ function Show({ me }: { me: Me }) {
     setLanguage(lang);
     setListenIn(lang);
     setLastShow(episode.id);
+    setPicked(null);
     setOffer(null);
     setMaking(null);
     setView({ kind: "ready", episode, autoPlay: true });
@@ -166,7 +168,10 @@ function Show({ me }: { me: Me }) {
     const myTurn = ++turnRun.current;
     setDialUsed(true);
     setMaking(null);
-    if (lang === language) { setOffer(null); return; }
+    setOffer(null);
+    // The dial stays on the chosen language straight away, so quick turns or key presses add up.
+    setPicked(lang === language ? null : lang);
+    if (lang === language) return;
     try {
       // Finished shows only (GET, never makes anything). It's today's if it is newer than today's last note.
       const { shows } = await api<{ shows: PastShow[] }>("/episodes");
@@ -270,7 +275,7 @@ function Show({ me }: { me: Me }) {
 
   return (
     <Ready key={view.episode.id} me={me} episode={view.episode} autoPlay={view.autoPlay} past={Boolean(pastId)}
-      language={pastId ? (view.episode.language as ShowLanguage) : making?.language ?? offer ?? language} focusDial={dialUsed}
+      language={pastId ? (view.episode.language as ShowLanguage) : making?.language ?? picked ?? language} focusDial={dialUsed}
       onLanguage={(l) => { void turnTo(l); }}
       offer={making ? null : offer} onMake={makeOffered} making={making}
       onCall={() => setView({ kind: "call", episode: view.episode })}

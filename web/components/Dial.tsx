@@ -35,7 +35,7 @@ export type Station = { code: string; name: string };
  * `children` go in the middle (the play button).
  * Works by tapping a station and by keyboard (arrow keys), like a group of radio buttons.
  */
-const NUDGED_KEY = "family-radio-dial-nudged"; // the "Swipe to change language" hint shows once per phone
+const NUDGED_KEY = "family-radio-dial-nudged"; // the "Swipe (or Drag) to change language" hint shows once per browser
 
 export function Dial({
   stations, value, onChange, label, at, variant = "phone", autoFocus = false, children,
@@ -73,7 +73,7 @@ export function Dial({
   const lastNear = useRef(current);
 
   useEffect(() => {
-    // The first time only: a small nudge and "Swipe to change language". Not with one station.
+    // The first time only: a small nudge and "Swipe to change language" ("Drag" on laptops, where it's a mouse). Not with one station.
     if (stations.length < 2) return;
     try {
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -181,14 +181,6 @@ export function Dial({
         style={{ left: u(pointer.left), top: u(pointer.top), width: u(pointer.width), height: u(pointer.height) }}>
         <path d={pointer.path} fill={COLORS.kumkum} />
       </svg>
-      {nudge && (
-        <p aria-hidden="true" className="absolute whitespace-nowrap text-[17px] font-semibold text-ink"
-          style={variant === "phone"
-            ? { left: 0, top: u(pointer.top - 30), transform: "translateX(-50%)" }
-            : { right: u(-pointer.left + 14), top: u(pointer.top - 44) }}>
-          Swipe to change language
-        </p>
-      )}
       <div aria-hidden="true" className="absolute rounded-full bg-ink"
         style={{ left: u(-wheel), top: u(-wheel), width: u(wheel * 2), height: u(wheel * 2), touchAction: "pan-y" }} />
 
@@ -225,6 +217,17 @@ export function Dial({
           style={{ left: u(coil.left), top: u(coil.top), width: u(coil.size), height: u(coil.size), transformOrigin: "48% 50%", transform: rotate, touchAction: "pan-y" }} />
       </div>
 
+      {/* After the wheel and coil, so it is drawn on top of them. */}
+      {nudge && (
+        // Phone: above the pointer, on turmeric. Laptop: inside the black wheel, under the coil, where
+        // there is always room (beside the pointer it would touch the buttons on narrow laptops).
+        <p aria-hidden="true" className={`absolute whitespace-nowrap text-[17px] font-semibold ${variant === "phone" ? "text-ink" : "text-white"}`}
+          style={variant === "phone"
+            ? { left: 0, top: u(pointer.top - 30), transform: "translateX(-50%)" }
+            : { left: u(coil.left + coil.size * 0.48), top: u(252), transform: "translateX(-50%)" }}>
+          {variant === "phone" ? "Swipe" : "Drag"} to change language
+        </p>
+      )}
       <div data-dial-centre="" className="absolute flex items-center justify-center"
         style={{ left: u(-middle / 2), top: u(-middle / 2), width: u(middle), height: u(middle) }}>
         {children}
