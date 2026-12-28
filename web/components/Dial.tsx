@@ -5,20 +5,23 @@ import { COLORS, dp, lp } from "@/lib/design";
 import { Coil } from "./Coil";
 
 // The language dial: each language is a station on a big dark wheel, and the chosen one turns to face
-// the red pointer: at the top on the phone, on the left on the laptop. Stations sit 360/11 degrees apart,
-// as in the design's 11-station dial, so with two stations English waits just past the pointer.
-const STATION_GAP = 360 / 11;
+// the red pointer: at the top on the phone, on the left on the laptop.
+// Phone: stations sit 360/11 degrees apart, as in the design's 11-station dial. Their labels run along
+// the circle, so they need that room; the rest come into view as the dial turns.
+// Laptop: 18 degrees. At 360/11, six stations spread over 163 degrees and the laptop screen, which shows
+// about 98 degrees either side of the pointer, cut one or two off (28 Dec). At 18 all six fit within 90
+// degrees, wherever the dial is turned; the labels run along the radius, so they still clear each other.
 
 // Sizes in design pixels, from design/ (phone: 390 px wide; laptop: 1280 x 800).
 const SIZES = {
   phone: {
-    unit: dp, ring: 242, wheel: 290, box: [130, 48], font: [28, 21], centre: 112,
+    unit: dp, gap: 360 / 11, ring: 242, wheel: 290, box: [130, 48], font: [28, 21], centre: 112,
     coil: { left: -177, top: -184, size: 368 },
     pointer: { left: -14, top: -326, width: 28, height: 30, path: "M0 0 H28 L14 30 Z" },
     toStation: (r: string) => `translateY(${r})`, // stations start at the top
   },
   laptop: {
-    unit: lp, ring: 328, wheel: 430, box: [160, 56], font: [30, 30], centre: 160,
+    unit: lp, gap: 18, ring: 328, wheel: 430, box: [160, 56], font: [30, 30], centre: 160,
     coil: { left: -278, top: -290, size: 580 },
     pointer: { left: -472, top: -16, width: 34, height: 32, path: "M0 0 V32 L34 16 Z" },
     toStation: (r: string) => `translateX(${r})`, // stations start on the left
@@ -55,7 +58,7 @@ export function Dial({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const current = Math.max(0, stations.findIndex((s) => s.code === value));
-  const turn = `rotate(${-current * STATION_GAP}deg)`;
+  const turn = `rotate(${-current * size.gap}deg)`;
 
   function onKeyDown(e: KeyboardEvent) {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
@@ -98,7 +101,7 @@ export function Dial({
               style={{
                 left: u(-w / 2), top: u(-h / 2), width: u(w), height: u(h),
                 fontSize: u(on ? size.font[0] : size.font[1]), color: on ? COLORS.turmeric : COLORS.white,
-                transform: `rotate(${i * STATION_GAP}deg) ${size.toStation(u(-size.ring))}`,
+                transform: `rotate(${i * size.gap}deg) ${size.toStation(u(-size.ring))}`,
               }}
             >
               {s.name}
