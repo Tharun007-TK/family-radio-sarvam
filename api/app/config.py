@@ -94,6 +94,9 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 SIGNED_URL_SECONDS = 3600  # audio links stop working within an hour
 JOIN_ATTEMPTS_PER_WINDOW = 10
 JOIN_WINDOW_SECONDS = 15 * 60
+# New families per network address per hour. Generous, because a home, office or campus shares one
+# address. It slows down throwaway families; DAILY_RUPEE_LIMIT is what caps the credits.
+FAMILIES_PER_IP_PER_HOUR = int(os.getenv("FAMILIES_PER_IP_PER_HOUR", "10"))
 
 # The web app's address, for CORS. Comma-separated.
 WEB_ORIGINS = [o.strip() for o in os.getenv("WEB_ORIGINS", "http://localhost:3000").split(",") if o.strip()]

@@ -518,3 +518,33 @@ def join_from(env, forwarded, extra=None):
     headers = {"x-forwarded-for": forwarded, **(extra or {})}
     return env.client.post("/families/join", headers=headers,
                            json={"invite_code": "WRONGCODE99", "name": "Arjun", "language": "ta-IN"})
+
+
+# --- making families: a generous limit per network ---
+
+def create_from(env, forwarded, request_id=None, family="Pickle House"):
+    body = {"family_name": family, "name": "Meera", "language": "en-IN"}
+    if request_id:
+        body["request_id"] = request_id
+    return env.client.post("/families", headers={"x-forwarded-for": forwarded}, json=body)
+
+
+def test_making_families_is_limited_per_network_with_a_kind_message(env):
+    for _ in range(config.FAMILIES_PER_IP_PER_HOUR):
+        assert create_from(env, "203.0.113.7").status_code == 201
+    r = create_from(env, "203.0.113.7")
+    assert r.status_code == 429
+    assert "try again" in r.json()["detail"] and "network" in r.json()["detail"]
+    assert create_from(env, "198.51.100.1").status_code == 201  # another network is not blocked
+
+
+def test_the_family_limit_is_generous_for_people_sharing_one_network():
+    assert config.FAMILIES_PER_IP_PER_HOUR >= 10
+
+
+def test_the_same_signup_sent_again_does_not_count_toward_the_family_limit(env):
+    request_id = "a" * 32
+    for _ in range(config.FAMILIES_PER_IP_PER_HOUR + 3):
+        assert create_from(env, "203.0.113.7", request_id=request_id).status_code == 201
+    assert len(env.store.families) == 1
+    assert create_from(env, "203.0.113.7").status_code == 201  # still room for new families

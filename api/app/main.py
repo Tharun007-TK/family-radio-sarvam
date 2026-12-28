@@ -208,8 +208,13 @@ def health() -> dict:
 @router.post("/families", status_code=201)
 def create_family(body: NewFamily, request: Request) -> dict:
     store = get_store(request)
+    ip = client_ip(request)
 
     def make() -> dict:
+        # Counted only when a family is really made: a repeated sign-up gets its saved answer instead.
+        if not request.app.state.family_limiter.allow(ip):
+            raise HTTPException(429, "Lots of families were started from this network in the last hour. "
+                                     "Please try again in a little while.")
         family = store.create_family(body.family_name, new_invite_code())
         token = new_token()
         member = store.create_member(family["id"], body.name, body.language, body.phone, hash_token(token))
@@ -405,6 +410,7 @@ def create_app(store=None, sarvam_factory=None) -> FastAPI:
     app.state.sarvam_factory = sarvam_factory
     app.state.join_limiter = RateLimiter(config.JOIN_ATTEMPTS_PER_WINDOW, config.JOIN_WINDOW_SECONDS)
     app.state.signups = SignupMemory()
+    app.state.family_limiter = RateLimiter(config.FAMILIES_PER_IP_PER_HOUR, 60 * 60)
     app.add_middleware(
         CORSMiddleware, allow_origins=config.WEB_ORIGINS,
         allow_methods=["GET", "POST", "DELETE"], allow_headers=["Authorization", "Content-Type"],
