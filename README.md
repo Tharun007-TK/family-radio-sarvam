@@ -168,6 +168,9 @@ Deploying: [api/README.md](api/README.md) (Docker on Render) and [web/README.md]
 - **Google's sign-in screen shows the Supabase address** (`….supabase.co`), not "Family Radio";
   showing our own address needs a paid custom domain. The Google app has no logo, because a logo needs
   Google's review, which takes days.
+- **Installing on iPhone needs testing.** On Android, Family has an "Install app" link that adds Family
+  Radio to the home screen. On iPhone it is hidden for now: an app added there keeps its own storage,
+  apart from Safari, and Google sign-in inside it has not been tested.
 - **Tested in phone-sized browsers** and on the live site. TODO: real iPhone and Android results.
 
 ## What's next

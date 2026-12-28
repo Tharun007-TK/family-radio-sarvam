@@ -10,6 +10,10 @@ type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{
 
 type Way = "none" | "android" | "iphone";
 
+// Off until the installed app has been tested on a real iPhone (storage and Google sign-in work
+// differently there). While off, iPhones see no link and no steps. Set to true to show them.
+export const IPHONE_STEPS_ON = false;
+
 /** Already opened from the home screen? Then there is nothing to install. */
 function installed(): boolean {
   return window.matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches
@@ -21,6 +25,7 @@ function installed(): boolean {
  * - Android (Chrome): shown once the browser says the app can be installed. Chrome's own automatic
  *   install banner is held back; the browser's install box opens only when this is tapped.
  * - iPhone: there is no install button in Safari, so tapping shows the Add to Home Screen steps.
+ *   Hidden for now (IPHONE_STEPS_ON).
  * - Already installed, or another browser: nothing is shown.
  */
 export function InstallApp({ linked }: { linked?: boolean }) {
@@ -32,7 +37,7 @@ export function InstallApp({ linked }: { linked?: boolean }) {
     if (installed()) return;
     // Which phone this is is only known in the browser, after the page loads.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (isIphoneAgent(navigator.userAgent, navigator.maxTouchPoints)) setWay("iphone");
+    if (IPHONE_STEPS_ON && isIphoneAgent(navigator.userAgent, navigator.maxTouchPoints)) setWay("iphone");
     const ready = (e: Event) => {
       e.preventDefault(); // no automatic banner
       setEvent(e as InstallEvent);
