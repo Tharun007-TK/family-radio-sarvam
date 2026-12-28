@@ -11,9 +11,10 @@ import { StateScreen } from "@/components/StateScreen";
 import { COLORS, dp } from "@/lib/design";
 import { InviteBlock } from "@/components/InviteBlock";
 import { Button, ErrorText, Field, TextLink, Waking, inputClass } from "@/components/ui";
+import { SaveFamilyButton } from "@/components/SaveFamily";
 import {
-  LANGUAGES, OfflineError, api, recordOnNextToday, setListenIn, setToken, wakeApi,
-  type Family, type Joined, type ShowLanguage,
+  ACCOUNTS_ON, LANGUAGES, OfflineError, api, clearAccountFamily, recordOnNextToday, setAccountFamily, setListenIn,
+  setToken, wakeApi, type AccountFamily, type Family, type Joined, type ShowLanguage,
 } from "@/lib/api";
 
 export default function CreateFamily() {
@@ -22,6 +23,22 @@ export default function CreateFamily() {
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [family, setFamily] = useState<Family | null>(null);
+  const [saved, setSaved] = useState(false); // the new family is already saved to a Google account
+  // Someone signed in with Google who already has families sees them first (Prompt 7B).
+  const [existing, setExisting] = useState<AccountFamily[] | null>(null);
+  const [startAnyway, setStartAnyway] = useState(false);
+
+  useEffect(() => {
+    if (!ACCOUNTS_ON) return;
+    let live = true;
+    (async () => {
+      const { accountToken } = await import("@/lib/account");
+      if (!(await accountToken())) return;
+      const { families } = await api<{ families: AccountFamily[] }>("/account/families", { asAccount: true });
+      if (live && families.length) setExisting(families);
+    })().catch(() => {}); // if this fails, the form simply shows as usual
+    return () => { live = false; };
+  }, []);
   const [inviting, setInviting] = useState(false);
   // Stops a second tap before the screen has had time to change.
   const sending = useRef(false);
@@ -52,8 +69,11 @@ export default function CreateFamily() {
           phone: phoneFrom(form),
           request_id: requestId.current,
         },
+        withAccount: true, // someone already signed in has the new family saved to their account at once
       }, setSlow);
       setToken(joined.token);
+      clearAccountFamily(); // this phone now has the new family open
+      setSaved(Boolean(joined.member.linked));
       setListenIn(language);
       setFamily(joined.family);
     } catch (e) {
@@ -66,6 +86,23 @@ export default function CreateFamily() {
   }
 
   if (family && inviting) return <Phone wide><InviteBlock family={family} firstTime /></Phone>;
+  if (!family && existing && !startAnyway) {
+    return (
+      <Phone wide>
+        <StateScreen look="turmeric" title="You already have a family here."
+          actions={<>
+            {existing.map((f) => (
+              <Button key={f.family_id} tone="ink" onClick={() => { setAccountFamily(f.family_id); router.push("/today"); }}>
+                Open {f.family_name}
+              </Button>
+            ))}
+            <TextLink onClick={() => setStartAnyway(true)}>Start a new family anyway</TextLink>
+          </>}>
+          <p>These families are saved to your Google account. Open one, or start a new family if this is a different group.</p>
+        </StateScreen>
+      </Phone>
+    );
+  }
   if (family) {
     return (
       <Phone wide>
@@ -75,6 +112,7 @@ export default function CreateFamily() {
               Record your first note
             </Button>
             <Button tone="ink" onClick={() => setInviting(true)}>Invite family</Button>
+            {!saved && <SaveFamilyButton tone="white" />}
           </>}>
           <p>Start the first show with your own voice. Tell your family about your day.</p>
         </StateScreen>

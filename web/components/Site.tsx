@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { getToken } from "@/lib/api";
+import { ACCOUNTS_ON, hasFamilyHere } from "@/lib/api";
+import { useSignedIn } from "./SaveFamily";
 import { COLORS, sitePad } from "@/lib/design";
 import { familySeconds, showSeconds, voicesOf, type SampleShow } from "@/lib/sample";
 import { Coil, type CoilTurns } from "./Coil";
@@ -17,7 +18,7 @@ export function useMember(): boolean {
   useEffect(() => {
     // Reading the saved token is only possible after the page loads.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMember(Boolean(getToken()));
+    setMember(hasFamilyHere());
   }, []);
   return member;
 }
@@ -47,6 +48,7 @@ const LINKS = [
 /** Logo, page links and "Start your family". `dark` is for white text on a dark colour. */
 export function SiteNav({ dark = false, current }: { dark?: boolean; current?: string }) {
   const member = useMember();
+  const signedIn = useSignedIn();
   const text = dark ? "text-white" : "text-ink";
   return (
     <nav className={`relative flex flex-wrap items-center justify-between gap-x-8 gap-y-2 ${text}`}>
@@ -60,6 +62,11 @@ export function SiteNav({ dark = false, current }: { dark?: boolean; current?: s
             {l.label}
           </Link>
         ))}
+        {ACCOUNTS_ON && signedIn !== null && (
+          <Link href="/account" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline-offset-[6px] hover:underline">
+            {signedIn ? "My families" : "Sign in"}
+          </Link>
+        )}
         <Link href={member ? "/today" : "/create"}
           className={`flex min-h-[52px] items-center px-[22px] text-[17px] font-semibold ${dark ? "bg-white text-ink" : "bg-ink text-white"}`}>
           {member ? "Go to today" : "Start your family"}

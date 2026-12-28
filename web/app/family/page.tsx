@@ -6,13 +6,14 @@ import { Coil, turnsFor } from "@/components/Coil";
 import { wideTitle } from "@/components/Wide";
 import { InviteBlock } from "@/components/InviteBlock";
 import { PastShows } from "@/components/PastShows";
+import { SaveFamilyButton } from "@/components/SaveFamily";
 import { PhoneField, phoneFrom } from "@/components/PhoneField";
 import { MeGate } from "@/components/MeGate";
 import { Phone } from "@/components/Phone";
 import { StateScreen } from "@/components/StateScreen";
 import { Button, ButtonLink, ErrorText, Field, TextLink, inputClass } from "@/components/ui";
 import {
-  LANGUAGES, OfflineError, api, clearToken, getListenIn, hasCountryCode, languageName, remindLink, setListenIn,
+  ACCOUNTS_ON, LANGUAGES, OfflineError, api, clearAccountFamily, clearToken, getListenIn, hasCountryCode, languageName, remindLink, setListenIn,
   type Me, type ShowLanguage,
 } from "@/lib/api";
 
@@ -155,6 +156,7 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
       // The server answers only once nothing of this member is left; otherwise it is an error.
       await api("/me", { method: "DELETE" });
       clearToken();
+      clearAccountFamily(); // the account link went too; other families stay saved
       setErase("done");
     } catch (e) {
       setEraseError(e instanceof OfflineError
@@ -211,12 +213,14 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
     }
   }
 
-  function signOut() {
-    const ok = window.confirm(
-      "Sign out on this phone? Nothing is deleted: your notes stay with the family. You can come back with the invite link.",
-    );
+  async function signOut() {
+    const ok = window.confirm(me.member.linked
+      ? "Sign out on this phone? Nothing is deleted. Sign in with Google again to come back."
+      : "Sign out on this phone? Nothing is deleted: your notes stay with the family. You can come back with the invite link.");
     if (!ok) return;
     clearToken();
+    clearAccountFamily();
+    if (ACCOUNTS_ON) await (await import("@/lib/account")).signOutHere(); // Google sign-in on this phone only
     router.replace("/");
   }
 
@@ -258,6 +262,12 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
       <section className="mt-auto flex flex-col gap-[18px] px-6 pb-6 pt-8 md:col-start-2 md:row-span-3 md:row-start-1 md:mt-0 md:justify-center md:px-[10%] md:py-14">
         {me.member.phone && !hasCountryCode(me.member.phone) && <ConfirmCountry me={me} reload={reload} />}
         <Button onClick={() => setInviting(true)}>Invite someone</Button>
+        {!me.member.linked && <SaveFamilyButton tone="ink" />}
+        {me.member.linked && ACCOUNTS_ON && (
+          <p className="text-[17px] leading-[1.4]">
+            Saved to your Google account. <TextLink href="/account">My families</TextLink>
+          </p>
+        )}
 
         <Field label="I listen in" hint="Shows start in this language. You can switch on the show too.">
           <select value={listenIn} className={inputClass}

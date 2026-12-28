@@ -9,7 +9,12 @@ import { WideCoil, wideTitle } from "@/components/Wide";
 import { Phone } from "@/components/Phone";
 import { COLORS, dp } from "@/lib/design";
 import { Button, ErrorText, Field, TextLink, Waking, inputClass } from "@/components/ui";
-import { LANGUAGES, OfflineError, api, getToken, setListenIn, setToken, type Joined, type ShowLanguage } from "@/lib/api";
+import { SaveFamilyButton } from "@/components/SaveFamily";
+import { StateScreen } from "@/components/StateScreen";
+import {
+  ACCOUNTS_ON, ApiError, LANGUAGES, OfflineError, api, clearAccountFamily, getToken, setListenIn, setToken,
+  type Joined, type ShowLanguage,
+} from "@/lib/api";
 
 function JoinForm() {
   const router = useRouter();
@@ -19,6 +24,8 @@ function JoinForm() {
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [alreadyIn, setAlreadyIn] = useState(false);
+  const [inMyFamilies, setInMyFamilies] = useState(false); // signed in, and already in this family
+  const [joinedFamily, setJoinedFamily] = useState<string | null>(null); // joined as a guest: offer to save it
 
   useEffect(() => {
     // Reading this phone's saved token is only possible after the page loads.
@@ -37,14 +44,33 @@ function JoinForm() {
           invite_code: code, name: form.get("name"), language,
           phone: phoneFrom(form),
         },
+        withAccount: true, // someone already signed in has this family saved to their account at once
       }, setSlow);
       setToken(joined.token);
+      clearAccountFamily(); // this phone now has the family it just joined open
       setListenIn(language);
+      if (ACCOUNTS_ON && !joined.member.linked) {
+        setJoinedFamily(joined.family.name);
+        return;
+      }
       router.replace("/today");
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409) setInMyFamilies(true);
       setError(e instanceof OfflineError ? "No signal. Check your internet and try again." : (e as Error).message);
       setBusy(false);
     }
+  }
+
+  if (joinedFamily) {
+    return (
+      <StateScreen look="peacock" title={`You're in ${joinedFamily}.`}
+        actions={<>
+          <Button tone="white" autoFocus onClick={() => router.replace("/today")}>Go to today</Button>
+          <SaveFamilyButton tone="turmeric" />
+        </>}>
+        <p>Save your family with Google to open it on another phone later. You don&apos;t have to: everything works without it.</p>
+      </StateScreen>
+    );
   }
 
   const heading = wideTitle(46, 0.95);
@@ -80,6 +106,7 @@ function JoinForm() {
         </Field>
         <PhoneField label="Phone number, if you want calls" hint="Only your family sees it. Change +91 if your number is from another country." />
         <ErrorText message={error} />
+        {inMyFamilies && <TextLink href="/account">Open My families</TextLink>}
         <Waking show={slow} />
         <div className="pt-[6px]">
           <Button type="submit" disabled={busy}>{busy ? "Joining…" : "Join the family"}</Button>

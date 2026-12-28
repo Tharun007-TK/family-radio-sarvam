@@ -4,9 +4,10 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { Coil } from "@/components/Coil";
 import { Phone } from "@/components/Phone";
+import { useSignedIn } from "@/components/SaveFamily";
 import { ShowBar, SiteCoil, SiteFooter, SiteNav, useMember } from "@/components/Site";
 import { Arrow, ButtonLink } from "@/components/ui";
-import { wakeApi } from "@/lib/api";
+import { ACCOUNTS_ON, wakeApi } from "@/lib/api";
 import { COLORS, dp, sitePad } from "@/lib/design";
 import { familySeconds, showSeconds, useSample } from "@/lib/sample";
 
@@ -28,6 +29,7 @@ export default function Home() {
 
 function PhoneHome() {
   const member = useMember();
+  const signedIn = useSignedIn();
   const sample = useSample();
   return (
     <main className="on-dark relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-kumkum text-white">
@@ -47,6 +49,12 @@ function PhoneHome() {
               <ButtonLink tone="ink" href="/create">Start your family</ButtonLink>
               <ButtonLink tone="white" href="/join" icon={null}>I have an invite</ButtonLink>
             </>
+          )}
+          {/* Optional Google sign-in: My families on any phone. Hidden while checking, and when it's off. */}
+          {signedIn !== null && ACCOUNTS_ON && (
+            <Link href="/account" className="inline-flex min-h-[44px] items-center text-[17px] font-semibold underline underline-offset-4">
+              {signedIn ? "My families" : "Sign in"}
+            </Link>
           )}
           {/* Only offered once the sample show is there to hear. */}
           {sample.kind === "ready" && (

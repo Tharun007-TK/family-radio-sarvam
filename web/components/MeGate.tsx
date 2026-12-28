@@ -34,6 +34,14 @@ function GateState({ state, slow, reload }: Pick<ReturnType<typeof useMe>, "stat
       </StateScreen>
     );
   }
+  if (state.kind === "account-ended") {
+    return (
+      <StateScreen look="turmeric" title={state.expired ? "Please sign in again." : "Let's find your family."}
+        actions={<ButtonLink tone="ink" href="/account">{state.expired ? "Sign in" : "My families"}</ButtonLink>}>
+        <p>{state.expired ? "Your sign-in has ended. Your families and shows are all still there." : state.message}</p>
+      </StateScreen>
+    );
+  }
   if (state.kind === "offline") {
     return (
       <StateScreen look="ink" title="No signal right now."

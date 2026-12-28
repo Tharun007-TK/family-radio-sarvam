@@ -25,7 +25,12 @@ export function languageName(code: string | null | undefined): string {
 
 // --- types: the shapes the API returns ---
 
-export type Member = { id: string; name: string; language: string; phone: string | null };
+export type Member = {
+  id: string; name: string; language: string; phone: string | null;
+  linked?: boolean; // only on my own member: saved to a Google account
+};
+/** One family in My families (GET /account/families). */
+export type AccountFamily = { family_id: string; family_name: string; member_name: string };
 export type Family = { id: string; name: string; invite_code: string; creator_id?: string | null };
 export type Note = {
   id: string; member_id: string; member_name: string; duration: number;
@@ -78,6 +83,29 @@ export function setToken(token: string) {
 }
 export function clearToken() {
   localStorage.removeItem(TOKEN_KEY);
+}
+
+// --- or a Google account (optional): which of its families this phone has open ---
+// Set when a family is opened from My families. While it is set, requests carry the sign-in token and
+// this family's id; the API checks both. Creating or joining as a guest clears it.
+
+const ACCOUNT_FAMILY_KEY = "family-radio-account-family";
+/** Google sign-in is offered only once its two public values are set (Vercel settings, web/.env.local). */
+export const ACCOUNTS_ON = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+export const SIGNED_OUT_MESSAGE = "Your sign-in has ended. Please sign in again.";
+
+export function getAccountFamily(): string | null {
+  return typeof window === "undefined" ? null : localStorage.getItem(ACCOUNT_FAMILY_KEY);
+}
+export function setAccountFamily(familyId: string) {
+  localStorage.setItem(ACCOUNT_FAMILY_KEY, familyId);
+}
+export function clearAccountFamily() {
+  localStorage.removeItem(ACCOUNT_FAMILY_KEY);
+}
+/** This phone has a family open, as a guest or through a Google account. */
+export function hasFamilyHere(): boolean {
+  return Boolean(getToken() || getAccountFamily());
 }
 
 // The listening language is kept on this phone only (the API can make a show in any language).
@@ -155,12 +183,28 @@ export function wakeApi() {
  */
 export async function api<T>(
   path: string,
-  init: RequestInit & { json?: unknown } = {},
+  init: RequestInit & { json?: unknown; asAccount?: boolean; withAccount?: boolean } = {},
   onSlow?: (slow: boolean) => void,
 ): Promise<T> {
   const headers = new Headers(init.headers);
-  const token = getToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const accountFamily = getAccountFamily();
+  // Only loaded for people who use Google sign-in, so guests never download it.
+  const signIn = init.asAccount || init.withAccount || accountFamily
+    ? await (await import("./account")).accountToken() : null;
+  if (init.asAccount) {
+    // My families: the sign-in token alone.
+    if (!signIn) throw new ApiError(401, SIGNED_OUT_MESSAGE);
+    headers.set("Authorization", `Bearer ${signIn}`);
+  } else if (accountFamily) {
+    if (!signIn) throw new ApiError(401, SIGNED_OUT_MESSAGE);
+    headers.set("Authorization", `Bearer ${signIn}`);
+    headers.set("X-Family-Id", accountFamily);
+  } else {
+    const token = getToken();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+  }
+  // Create, Join and Save my family: also say which account, if someone is signed in.
+  if (init.withAccount && signIn) headers.set("X-Account-Token", signIn);
   let body = init.body;
   if (init.json !== undefined) {
     headers.set("Content-Type", "application/json");
@@ -177,7 +221,8 @@ export async function api<T>(
         // Give up on an answer that never comes: what is left of the 90 seconds, but at least 60 seconds,
         // so a slow upload on mobile data is not cut off.
         const left = Math.max(60_000, WAKE_LIMIT_MS - (Date.now() - started));
-        response = await fetch(`${API_URL}${path}`, { ...init, headers, body, signal: init.signal ?? AbortSignal.timeout(left) });
+        const { json: _json, asAccount: _as, withAccount: _with, ...request } = init; // eslint-disable-line @typescript-eslint/no-unused-vars
+        response = await fetch(`${API_URL}${path}`, { ...request, headers, body, signal: init.signal ?? AbortSignal.timeout(left) });
       } catch {
         // No answer. Either the phone lost signal, or the server is still waking up.
         if (typeof navigator !== "undefined" && !navigator.onLine) throw new OfflineError();
