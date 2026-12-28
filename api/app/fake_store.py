@@ -49,6 +49,16 @@ class FakeStore:
         rows = [dict(m) for m in self.members.values() if m["family_id"] == family_id]
         return sorted(rows, key=lambda m: m["created_at"])
 
+    def delete_member(self, member_id):
+        self.members.pop(member_id, None)
+
+    def delete_family(self, family_id):
+        # Like the database: deleting a family also deletes its members, notes and shows (not audio files).
+        self.families.pop(family_id, None)
+        for table in (self.members, self.notes, self.episodes):
+            for key in [k for k, row in table.items() if row["family_id"] == family_id]:
+                del table[key]
+
     # --- notes ---
 
     def create_note(self, row):
@@ -61,6 +71,9 @@ class FakeStore:
     def list_notes_since(self, family_id, since):
         rows = [dict(n) for n in self.notes.values() if n["family_id"] == family_id and n["created_at"] >= since]
         return sorted(rows, key=lambda n: n["created_at"])
+
+    def list_notes_by_member(self, member_id):
+        return [dict(n) for n in self.notes.values() if n["member_id"] == member_id]
 
     def delete_note(self, note_id):
         self.notes.pop(note_id, None)
@@ -128,6 +141,9 @@ class FakeStore:
     def remove_audio(self, paths):
         for path in paths:
             self.files.pop(path, None)
+
+    def list_family_audio(self, family_id):
+        return [p for p in self.files if p.startswith(f"{family_id}/")]
 
     def signed_audio_url(self, path, seconds):
         return f"https://fake-storage.local/{path}?expires_in={seconds}"

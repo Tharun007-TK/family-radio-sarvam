@@ -557,3 +557,111 @@ def test_the_family_limit_is_off_until_the_visitor_address_is_fixed(env):
     assert config.FAMILY_LIMIT_ON is False
     for _ in range(config.FAMILIES_PER_IP_PER_HOUR + 2):
         assert create_from(env, "203.0.113.7").status_code == 201
+
+
+# --- "Delete everything of mine" ---
+
+def erase(env, token):
+    return env.client.delete("/me", headers=auth(token))
+
+
+def test_delete_everything_of_mine_keeps_everyone_else(env):
+    meera = new_family(env.client)
+    arjun = join(env.client, meera["family"]["invite_code"]).json()
+    mine = send_note(env, arjun["token"]).json()
+    theirs = send_note(env, meera["token"]).json()
+    shared_show = make_show(env, meera["token"]).json()       # uses both notes
+    env.store.notes[mine["id"]]["created_at"] = "2026-12-01T00:00:00+00:00"  # an old note counts too
+
+    assert erase(env, arjun["token"]).status_code == 204
+
+    assert mine["id"] not in env.store.notes and theirs["id"] in env.store.notes
+    assert shared_show["id"] not in env.store.episodes
+    assert not any(mine["id"] in path or shared_show["id"] in path for path in env.store.files)
+    assert any(theirs["id"] in path for path in env.store.files)
+    assert arjun["member"]["id"] not in env.store.members and meera["member"]["id"] in env.store.members
+    assert env.client.get("/me", headers=auth(arjun["token"])).status_code == 401  # signed out everywhere
+    me = env.client.get("/me", headers=auth(meera["token"])).json()
+    assert [m["name"] for m in me["members"]] == ["Meera"] and [n["id"] for n in me["notes"]] == [theirs["id"]]
+
+
+def test_a_show_without_my_notes_stays(env):
+    meera = new_family(env.client)
+    arjun = join(env.client, meera["family"]["invite_code"]).json()
+    send_note(env, meera["token"])
+    only_meera = make_show(env, meera["token"]).json()
+    assert erase(env, arjun["token"]).status_code == 204
+    assert only_meera["id"] in env.store.episodes
+
+
+def test_the_last_member_leaving_deletes_the_family_and_all_its_audio(env):
+    meera = new_family(env.client)
+    send_note(env, meera["token"])
+    make_show(env, meera["token"])
+    family_id = meera["family"]["id"]
+    env.store.files[f"{family_id}/episodes/left-over.mp3"] = b"x"  # anything else in the family's folder
+    assert erase(env, meera["token"]).status_code == 204
+    assert family_id not in env.store.families
+    assert not env.store.members and not env.store.notes and not env.store.episodes
+    assert not [p for p in env.store.files if p.startswith(family_id)]
+
+
+def test_a_show_being_made_while_i_delete_leaves_nothing_behind(make_audio):
+    from app.fake_store import FakeStore
+    from app.main import erase_member
+
+    store = FakeStore()
+    state = {}
+
+    class DeletesDuringShow(FakeSarvam):
+        def speak(self, text, language, voice):
+            if "member" in state and not state.get("done"):
+                state["done"] = True
+                erase_member(store, store.get_member_by_token_hash(state["member"]))  # while the voice is made
+            return super().speak(text, language, voice)
+
+    store, sarvam, app = build(store=store, sarvam=DeletesDuringShow())
+    with TestClient(app) as client:
+        env = SimpleNamespace(client=client, store=store, sarvam=sarvam, make_audio=make_audio)
+        meera = new_family(client)
+        send_note(env, meera["token"])
+        from app.security import hash_token
+        state["member"] = hash_token(meera["token"])
+        make_show(env, meera["token"])  # the background job runs here and meets the deletion
+    assert state.get("done")
+    assert not store.files and not store.episodes and not store.notes and not store.families
+
+
+def test_if_storage_fails_halfway_it_never_says_deleted_and_a_retry_finishes(make_audio):
+    from app.fake_store import FakeStore
+
+    class FlakyStore(FakeStore):
+        fail_next = False
+
+        def remove_audio(self, paths):
+            if self.fail_next and paths:
+                self.fail_next = False
+                raise ConnectionError("storage is down")
+            super().remove_audio(paths)
+
+    store, sarvam, app = build(store=FlakyStore())
+    with TestClient(app) as client:
+        env = SimpleNamespace(client=client, store=store, sarvam=sarvam, make_audio=make_audio)
+        meera = new_family(client)
+        arjun = join(client, meera["family"]["invite_code"]).json()
+        send_note(env, arjun["token"])
+        send_note(env, arjun["token"])
+        make_show(env, arjun["token"])
+
+        store.fail_next = True
+        r = erase(env, arjun["token"])
+        assert r.status_code == 503
+        assert "deleted" not in r.json()["detail"].lower().replace("not everything is deleted", "")
+        assert "try again" in r.json()["detail"]
+        assert client.get("/me", headers=auth(arjun["token"])).status_code == 200  # can still retry
+
+        assert erase(env, arjun["token"]).status_code == 204
+    assert not [n for n in store.notes.values() if n["member_id"] == arjun["member"]["id"]]
+    assert not store.episodes
+    assert all(arjun["member"]["id"] not in p for p in store.files) and len(store.files) == 0
+    assert arjun["member"]["id"] not in store.members

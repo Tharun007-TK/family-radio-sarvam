@@ -61,6 +61,14 @@ def run_episode_job(store, sarvam_factory, episode_id: str) -> None:
             audio_path = f"{family_id}/episodes/{episode_id}.mp3"
             store.upload_audio(audio_path, result.mp3_path.read_bytes(), "audio/mpeg")
 
+        # Someone may have deleted a note (or everything of theirs) while the show was being made.
+        # Then the show must not exist: take back the file just uploaded.
+        if store.get_episode(episode_id) is None or any(store.get_note(n["id"]) is None for n in notes):
+            store.remove_audio([audio_path])
+            store.delete_episode(episode_id)
+            log.info("Episode %s: a note was deleted while it was being made; removed it", episode_id)
+            return
+
         call_note = notes[result.script.call_note_number - 1]
         script = {**result.script.to_dict(), "call_member": result.call_member, "timeline": result.timeline}
         store.update_episode(episode_id, {

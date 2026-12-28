@@ -192,10 +192,44 @@ def fail_if_abandoned(store, episode: dict) -> dict:
     return episode
 
 
+def episode_audio_path(family_id: str, episode_id: str) -> str:
+    return f"{family_id}/episodes/{episode_id}.mp3"
+
+
 def remove_episode(store, episode: dict) -> None:
+    """Audio first, then the row, so a failure leaves the row to find and try again.
+    Always removes the show's usual file too: a show still being made has uploaded it before
+    audio_path is saved."""
+    paths = {episode_audio_path(episode["family_id"], episode["id"])}
     if episode.get("audio_path"):
-        store.remove_audio([episode["audio_path"]])
+        paths.add(episode["audio_path"])
+    store.remove_audio(sorted(paths))
     store.delete_episode(episode["id"])
+
+
+def erase_member(store, member: dict) -> None:
+    """Delete everything of one member: every show that used any of their notes (from any day), their
+    notes' recordings and words, then their name, phone number and token. If they were the last member,
+    the family and anything left in its audio folder go too. Other members' notes stay.
+
+    Every step deletes audio before rows, and the member row goes last, so if anything fails halfway
+    the person is still signed in and can simply try again: a retry finishes what is left."""
+    family_id = member["family_id"]
+    notes = store.list_notes_by_member(member["id"])
+    for note in notes:
+        for episode in store.list_episodes_with_note(note["id"]):
+            if episode["family_id"] == family_id:
+                remove_episode(store, episode)
+    store.remove_audio([note["audio_path"] for note in notes])
+    for note in notes:
+        store.delete_note(note["id"])
+
+    last = all(m["id"] == member["id"] for m in store.list_members(family_id))
+    if last:  # nobody else is left to hear anything in the family's folder
+        store.remove_audio(store.list_family_audio(family_id))
+    store.delete_member(member["id"])
+    if last:
+        store.delete_family(family_id)
 
 
 # --- endpoints ---
@@ -251,6 +285,18 @@ def me(request: Request, member: dict = Depends(current_member)) -> dict:
         "members": [public_member(m) for m in members],
         "notes": [public_note(n, names.get(n["member_id"], "")) for n in notes],
     }
+
+
+@router.delete("/me", status_code=204)
+def delete_me(request: Request, member: dict = Depends(current_member)) -> Response:
+    """Delete everything of mine. Answers 204 only when nothing of this member is left."""
+    try:
+        erase_member(get_store(request), member)
+    except Exception as e:
+        log.exception("Delete everything of mine stopped halfway")
+        raise HTTPException(503, "We couldn't finish just now, so not everything is deleted yet. "
+                                 "Please try again.") from e
+    return Response(status_code=204)
 
 
 @router.post("/notes", status_code=201)

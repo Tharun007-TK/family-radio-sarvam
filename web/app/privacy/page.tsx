@@ -1,14 +1,26 @@
 import { SiteCoil, SiteFooter, SiteNav } from "@/components/Site";
 import { COLORS, sitePad } from "@/lib/design";
 
-// Every promise here is checked by an automated test in api/tests/test_api.py:
-// family checks and one-hour audio links, long random invite codes, delete removes the recording,
-// its words and every show that used it. The app has no voice copying at all.
+// Every line here must stay true. Checked by tests in api/tests/test_api.py: family checks on every
+// request, long random invite codes, deleting a note, and "Delete everything of mine" (one member leaving,
+// the last member leaving, a show being made at that moment, and storage failing halfway). The one-hour
+// audio links are set in api/app/config.py. The app has no voice copying at all.
 const PROMISES = [
   { title: "Only your family can listen", text: "Every request is checked against your family. Audio links stop working within an hour." },
   { title: "You need an invite to join", text: "Invite codes are long and random. Share yours only with people you want in the room." },
+  {
+    title: "What we keep",
+    text: "Your family's name and invite code. Each person's name, listening language and phone number, if they added one. Each note's recording, its words, its language and its length. Each show's script and audio. A note of what each Sarvam request cost, with none of your words in it.",
+  },
+  {
+    title: "Where it is kept",
+    text: "In a private database and private audio storage at Supabase, which only the Family Radio server can open. Your phone keeps a random sign-in key, your listening language and the last show you heard.",
+  },
   { title: "Sarvam processes the audio", text: "Your recordings and words are sent to Sarvam to be written down, scripted and voiced." },
-  { title: "Delete means delete", text: "Remove your note and we remove the recording, the text and any show that used it." },
+  {
+    title: "It stays until you delete it",
+    text: "Nothing is deleted on its own. On the Family page you can delete today's notes, or delete everything of yours at any time: your name, phone number, all your notes, their recordings and words, and every show that used them. Signing out only signs out that phone. It deletes nothing.",
+  },
   { title: "No copied voices", text: "The host is a synthetic voice. We never imitate a family member's voice." },
 ];
 

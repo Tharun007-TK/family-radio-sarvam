@@ -7,7 +7,8 @@ import { wideTitle } from "@/components/Wide";
 import { InviteBlock } from "@/components/InviteBlock";
 import { MeGate } from "@/components/MeGate";
 import { Phone } from "@/components/Phone";
-import { Button, ErrorText, Field, TextLink, inputClass } from "@/components/ui";
+import { StateScreen } from "@/components/StateScreen";
+import { Button, ButtonLink, ErrorText, Field, TextLink, inputClass } from "@/components/ui";
 import {
   LANGUAGES, OfflineError, api, clearToken, getListenIn, languageName, setListenIn,
   type Me, type ShowLanguage,
@@ -26,10 +27,57 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
   const [listenIn, setListen] = useState<ShowLanguage>(() => getListenIn(me.member.language));
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // "Delete everything of mine": its own confirmation screen, then the result.
+  const [erase, setErase] = useState<null | "confirm" | "working" | "done">(null);
+  const [eraseError, setEraseError] = useState<string | null>(null);
   const myNotes = me.notes.filter((n) => n.member_id === me.member.id);
   const heading = wideTitle(52, 0.95);
 
   if (inviting) return <InviteBlock family={me.family} />;
+
+  async function eraseEverything() {
+    setErase("working");
+    setEraseError(null);
+    try {
+      // The server answers only once nothing of this member is left; otherwise it is an error.
+      await api("/me", { method: "DELETE" });
+      clearToken();
+      setErase("done");
+    } catch (e) {
+      setEraseError(e instanceof OfflineError
+        ? "No signal, so nothing has been deleted yet. Please try again when you're online."
+        : (e as Error).message);
+      setErase("confirm");
+    }
+  }
+
+  if (erase === "done") {
+    return (
+      <StateScreen look="ink" title="Everything of yours is deleted."
+        actions={<ButtonLink tone="turmeric" href="/">Back to the start</ButtonLink>}>
+        <p>Your name, phone number, notes and every show that used them are gone. Everyone else&apos;s notes stay with {me.family.name}.</p>
+      </StateScreen>
+    );
+  }
+  if (erase) {
+    const others = me.members.length > 1;
+    return (
+      <StateScreen look="ink" title="Delete everything of yours?"
+        actions={<>
+          <Button tone="white" onClick={eraseEverything} disabled={erase === "working"}>
+            {erase === "working" ? "Deleting…" : "Delete everything"}
+          </Button>
+          {erase !== "working" && <TextLink onClick={() => { setErase(null); setEraseError(null); }}>Keep it</TextLink>}
+        </>}>
+        {/* On a failure the message takes the explanation's place, so the button stays on screen. */}
+        {eraseError ? <p role="alert">{eraseError}</p> : <p>
+          Your name, phone number, all your notes from every day and every show that used them. {others
+            ? <>Everyone else&apos;s notes stay with {me.family.name}.</>
+            : <>You&apos;re the last one here, so {me.family.name} goes too.</>} This can&apos;t be undone.
+        </p>}
+      </StateScreen>
+    );
+  }
 
   async function deleteMyNotes() {
     const ok = window.confirm(
@@ -48,9 +96,9 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
     }
   }
 
-  function leave() {
+  function signOut() {
     const ok = window.confirm(
-      "Take this phone out of the family? You can come back any time with the invite link.",
+      "Sign out on this phone? Nothing is deleted: your notes stay with the family. You can come back with the invite link.",
     );
     if (!ok) return;
     clearToken();
@@ -103,7 +151,8 @@ function Family({ me, reload }: { me: Me; reload: () => Promise<void> }) {
               {deleting ? "Deleting…" : "Delete my note from today"}
             </TextLink>
           )}
-          <TextLink onClick={leave}>Take this phone out of the family</TextLink>
+          <TextLink onClick={signOut}>Sign out on this phone</TextLink>
+          <TextLink onClick={() => setErase("confirm")}>Delete everything of mine</TextLink>
         </div>
       </section>
     </main>

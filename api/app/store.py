@@ -47,6 +47,13 @@ class SupabaseStore:
     def list_members(self, family_id: str) -> list[dict]:
         return self.db.table("members").select("*").eq("family_id", family_id).order("created_at").execute().data
 
+    def delete_member(self, member_id: str) -> None:
+        self.db.table("members").delete().eq("id", member_id).execute()
+
+    def delete_family(self, family_id: str) -> None:
+        """Also deletes its members, notes and shows (on delete cascade). Not its audio files."""
+        self.db.table("families").delete().eq("id", family_id).execute()
+
     # --- notes ---
 
     def create_note(self, row: dict) -> dict:
@@ -61,6 +68,10 @@ class SupabaseStore:
             self.db.table("notes").select("*").eq("family_id", family_id).gte("created_at", since)
             .order("created_at").execute().data
         )
+
+    def list_notes_by_member(self, member_id: str) -> list[dict]:
+        """Every note this member ever left, not only today's."""
+        return self.db.table("notes").select("*").eq("member_id", member_id).execute().data
 
     def delete_note(self, note_id: str) -> None:
         self.db.table("notes").delete().eq("id", note_id).execute()
@@ -129,6 +140,15 @@ class SupabaseStore:
     def remove_audio(self, paths: list[str]) -> None:
         if paths:
             self.bucket.remove(paths)
+
+    def list_family_audio(self, family_id: str) -> list[str]:
+        """Every audio file in a family's folder: {family}/notes/... and {family}/episodes/..."""
+        paths = []
+        for folder in ("notes", "episodes"):
+            for item in self.bucket.list(f"{family_id}/{folder}", {"limit": 1000}):
+                if item.get("name") and item["name"] != ".emptyFolderPlaceholder":
+                    paths.append(f"{family_id}/{folder}/{item['name']}")
+        return paths
 
     def signed_audio_url(self, path: str, seconds: int) -> str:
         return self.bucket.create_signed_url(path, seconds)["signedURL"]
