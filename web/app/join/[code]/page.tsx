@@ -1,17 +1,16 @@
 "use client";
 
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
-import type { CSSProperties } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import type { CSSProperties, FormEvent } from "react";
 import { Coil } from "@/components/Coil";
 import { WideCoil, wideTitle } from "@/components/Wide";
 import { Phone } from "@/components/Phone";
 import { COLORS, dp } from "@/lib/design";
 import { Button, ErrorText, Field, TextLink, Waking, inputClass } from "@/components/ui";
-import { SaveFamilyButton } from "@/components/SaveFamily";
-import { StateScreen } from "@/components/StateScreen";
+import { LanguageChoice } from "@/components/LanguageChoice";
 import {
-  ACCOUNTS_ON, ApiError, LANGUAGES, OfflineError, api, clearAccountFamily, getToken, setListenIn, setToken,
+  ApiError, OfflineError, api, clearAccountFamily, getToken, recordOnNextToday, setListenIn, setToken, suggestLanguage,
   type Joined, type ShowLanguage,
 } from "@/lib/api";
 
@@ -24,18 +23,28 @@ function JoinForm() {
   const [error, setError] = useState<string | null>(null);
   const [alreadyIn, setAlreadyIn] = useState(false);
   const [inMyFamilies, setInMyFamilies] = useState(false); // signed in, and already in this family
-  const [joinedFamily, setJoinedFamily] = useState<string | null>(null); // joined as a guest: offer to save it
+  // The browser's own language, chosen to start with; a choice made before the page loaded is kept.
+  const [language, setLanguage] = useState<ShowLanguage>("ta-IN");
+  const chosen = useRef(false);
+  // Stops a second tap from joining twice before the screen has changed.
+  const sending = useRef(false);
 
   useEffect(() => {
-    // Reading this phone's saved token is only possible after the page loads.
+    // Reading this phone's saved token and the browser's languages is only possible after the page loads.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setAlreadyIn(Boolean(getToken()));
+    if (!chosen.current) setLanguage(suggestLanguage());
   }, []);
 
-  async function submit(form: FormData) {
+  // A plain submit handler, not <form action>: React empties a form after its action runs, which would
+  // throw away the typed name when joining fails.
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending.current) return;
+    sending.current = true;
+    const form = new FormData(event.currentTarget);
     setBusy(true);
     setError(null);
-    const language = String(form.get("language")) as ShowLanguage;
     try {
       const joined = await api<Joined>("/families/join", {
         method: "POST",
@@ -47,28 +56,15 @@ function JoinForm() {
       setToken(joined.token);
       clearAccountFamily(); // this phone now has the family it just joined open
       setListenIn(language);
-      if (ACCOUNTS_ON && !joined.member.linked) {
-        setJoinedFamily(joined.family.name);
-        return;
-      }
+      // Straight to the recorder. The code came from the link, so nobody is asked for it again.
+      recordOnNextToday(`You're in ${joined.family.name}.`);
       router.replace("/today");
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) setInMyFamilies(true);
-      setError(e instanceof OfflineError ? "No signal. Check your internet and try again." : (e as Error).message);
+      setError(e instanceof OfflineError ? "No signal. Check your internet, then tap Join and record again." : (e as Error).message);
+      sending.current = false;
       setBusy(false);
     }
-  }
-
-  if (joinedFamily) {
-    return (
-      <StateScreen look="peacock" title={`You're in ${joinedFamily}.`}
-        actions={<>
-          <Button tone="white" autoFocus onClick={() => router.replace("/today")}>Go to today</Button>
-          <SaveFamilyButton tone="turmeric" />
-        </>}>
-        <p>Save your family with Google to open it on another phone later. You don&apos;t have to: everything works without it.</p>
-      </StateScreen>
-    );
   }
 
   const heading = wideTitle(46, 0.95);
@@ -87,7 +83,7 @@ function JoinForm() {
           {familyName ?? "Your family"} wants to hear from you.
         </h1>
       </header>
-      <form action={submit} className="on-light relative flex flex-col gap-[18px] bg-white px-6 pb-7 pt-[26px] text-ink md:flex-1 md:justify-center md:px-[5%] md:py-14 md:[&>*]:max-w-[520px]">
+      <form onSubmit={submit} aria-busy={busy} className="on-light relative flex flex-col gap-[18px] bg-white px-6 pb-7 pt-[26px] text-ink md:flex-1 md:justify-center md:px-[5%] md:py-14 md:[&>*]:max-w-[520px]">
         {alreadyIn && (
           <p className="border-l-4 border-peacock px-4 py-2 text-[17px]">
             This phone is already in a family. Joining here moves it to this family.{" "}
@@ -97,16 +93,13 @@ function JoinForm() {
         <Field label="Your name">
           <input name="name" required maxLength={40} autoComplete="given-name" className={inputClass} />
         </Field>
-        <Field label="I'd like to listen in">
-          <select name="language" defaultValue="ta-IN" className={inputClass}>
-            {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
-          </select>
-        </Field>
+        <LanguageChoice value={language} onChange={(code) => { chosen.current = true; setLanguage(code); }} />
         <ErrorText message={error} />
         {inMyFamilies && <TextLink href="/account">Open My families</TextLink>}
         <Waking show={slow} />
         <div className="pt-[6px]">
-          <Button type="submit" disabled={busy}>{busy ? "Joining…" : "Join the family"}</Button>
+          {/* Not `disabled`, which would fade it: taps while busy are ignored by `sending`. */}
+          <Button type="submit" aria-disabled={busy}>{busy ? "Joining…" : "Join and record"}</Button>
         </div>
       </form>
     </main>
