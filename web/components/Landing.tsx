@@ -4,13 +4,14 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { Coil } from "@/components/Coil";
 import { Phone } from "@/components/Phone";
+import { SampleDial } from "@/components/SampleDial";
 import { useSignedIn } from "@/components/SaveFamily";
 import { ShowBar, SiteCoil, SiteFooter, SiteNav, useMember } from "@/components/Site";
 import { ButtonLink, TextLink } from "@/components/ui";
 import { ACCOUNTS_ON, LANGUAGES, wakeApi } from "@/lib/api";
 import { COLORS, dp, sitePad } from "@/lib/design";
 import { SHORT_PROMISES } from "@/lib/promises";
-import { familySeconds, showSeconds, useSample } from "@/lib/sample";
+import { familySeconds, showSeconds, useSample, type SampleShow } from "@/lib/sample";
 
 // The landing page, at / for new visitors and at /welcome for everyone.
 // Two drawings: the phone screen, and from 768 px the website.
@@ -82,10 +83,16 @@ function PhoneHome() {
   );
 }
 
-/** The rest of the phone landing page: how it works, the languages, privacy, and the ending. */
+/** The rest of the phone landing page: the sample show (once it exists), how it works, the languages,
+ * privacy, and the ending. */
 function PhoneMore() {
+  const sample = useSample();
+  const show = sample.kind === "ready" ? sample.sample.shows[0] : null;
   return (
     <>
+      {sample.kind === "ready" && <SampleDial sample={sample.sample} variant="phone" />}
+      {show && <MostlyFamily show={show} phone />}
+
       <section aria-labelledby="how-title" className="flex flex-col">
         <h2 id="how-title" className="px-6 pb-6 pt-14 text-[40px] font-semibold leading-[0.95] tracking-[-0.035em]">How it works</h2>
         {STEPS.map((s) => (
@@ -134,6 +141,26 @@ function PhoneMore() {
   );
 }
 
+/** Who speaks when: the show as a bar, each part as wide as it is long. */
+function MostlyFamily({ show, phone = false }: { show: SampleShow; phone?: boolean }) {
+  // Only claim "mostly family" when the numbers say so: a sample with one short note is mostly host.
+  const mostly = familySeconds(show) * 2 >= showSeconds(show);
+  return (
+    <section className={`flex flex-col ${phone ? "gap-6 px-6 py-12" : `gap-9 py-20 ${sitePad}`}`}>
+      <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-5">
+        <h2 className={`max-w-[640px] font-semibold leading-[0.95] tracking-[-0.04em] ${phone ? "text-[40px]" : "text-[clamp(40px,5.4vw,68px)]"}`}>
+          {mostly ? <>Mostly family.<br />A little host.</> : <>Your real voice,<br />in the middle.</>}
+        </h2>
+        <p className={`max-w-[380px] leading-[1.4] ${phone ? "text-[18px]" : "text-[19px]"}`}>
+          One {showSeconds(show)}-second show. Your family speaks for {familySeconds(show)} seconds.
+          {mostly ? " The host, in black, only links them together." : " The host, in black, opens, introduces and closes it."}
+        </p>
+      </div>
+      <ShowBar show={show} height={phone ? 120 : 220} />
+    </section>
+  );
+}
+
 const STEPS = [
   { title: "Speak", text: "Tap once and tell your family about your day. No typing.", bg: "bg-kumkum" },
   { title: "Tune", text: "Turn the dial to your language. The host changes. Your family's voices stay real.", bg: "bg-ink" },
@@ -165,20 +192,8 @@ function WebsiteHome() {
         ))}
       </section>
 
-      {show && (
-        <section className={`flex flex-col gap-9 py-20 ${sitePad}`}>
-          <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-5">
-            <h2 className="max-w-[640px] text-[clamp(40px,5.4vw,68px)] font-semibold leading-[0.95] tracking-[-0.04em]">
-              Mostly family.<br />A little host.
-            </h2>
-            <p className="max-w-[380px] text-[19px] leading-[1.4]">
-              One {showSeconds(show)}-second show. Your family speaks for {familySeconds(show)} seconds.
-              The host, in black, only links them together.
-            </p>
-          </div>
-          <ShowBar show={show} height={220} />
-        </section>
-      )}
+      {sample.kind === "ready" && <SampleDial sample={sample.sample} variant="laptop" />}
+      {show && <MostlyFamily show={show} />}
 
       <section className={`flex flex-col gap-7 pb-[88px] ${show ? "" : "pt-20"} ${sitePad}`}>
         <h2 className="text-2xl font-semibold tracking-[-0.02em]">Tune in to your language</h2>
