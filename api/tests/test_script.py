@@ -375,3 +375,24 @@ def test_the_prompt_asks_for_a_closing_without_a_call(language):
 def test_tamil_and_english_closings_still_name_the_person_themselves(language):
     with pytest.raises(ScriptError, match="does not mention"):
         parse_script(good(closing="That's the show."), NAMES, language)
+
+
+# --- never guess someone's gender (Prompt 7A) ---
+
+def test_tamil_uses_respectful_forms_and_never_guesses_gender():
+    system = build_messages(NOTES, "ta-IN", with_schema=True)[0]["content"]
+    assert "சொல்லிருக்காங்க" in system and "not சொல்லிருக்காரு" in system
+
+
+@pytest.mark.parametrize("language", ["ta-IN", "en-IN", "hi-IN", "te-IN", "kn-IN", "ml-IN"])
+def test_every_language_is_told_never_to_guess_gender(language):
+    system = build_messages(NOTES, language, with_schema=True)[0]["content"]
+    assert "Never guess anyone's gender" in system
+
+
+@pytest.mark.parametrize("language", ["hi-IN", "te-IN", "kn-IN", "ml-IN"])
+def test_the_app_written_call_sentence_has_no_gendered_word(language):
+    # The fixed call sentences talk about the person only through their name.
+    sentence = CALL_LINES[language]
+    for gendered in ("उसे", "उसको", "उन्हें", "అతని", "ఆమె", "ಅವನಿಗೆ", "ಅವಳಿಗೆ", "അവന്", "അവൾക്ക്"):
+        assert gendered not in sentence
