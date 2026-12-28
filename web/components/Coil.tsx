@@ -63,12 +63,15 @@ export function CoilSlot({
 }) {
   // The lowest stroke is 9.5% above the drawing's bottom edge, so the drawing can hang a little below
   // the slot and still leave a clear gap above the words.
-  const box = fit ? `min(${dp(size)}, 100cqh)` : dp(size);
+  // `fit`: as tall as the slot (100% of its height, which flex has decided), never above the design
+  // size, and square. (Container height units read 0 here in Chrome, so they aren't used.)
+  const place: CSSProperties = fit
+    ? { height: "100%", maxHeight: dp(size), width: "auto", aspectRatio: "1", bottom: 0 }
+    : { width: dp(size), height: dp(size), bottom: `calc(${dp(size)} * -0.03)` };
   return (
-    <div aria-hidden="true" className={`pointer-events-none relative flex-1 ${className}`}
-      style={{ minHeight: dp(minHeight), containerType: "size" }}>
+    <div aria-hidden="true" className={`pointer-events-none relative flex-1 ${className}`} style={{ minHeight: dp(minHeight) }}>
       <Coil color={color} turns={turns} spin={spin} style={{
-        position: "absolute", width: box, height: box, bottom: fit ? 0 : `calc(${box} * -0.03)`,
+        position: "absolute", ...place,
         left: left !== undefined ? dp(left) : undefined, right: right !== undefined ? dp(right) : undefined,
       }} />
     </div>
