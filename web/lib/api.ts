@@ -2,16 +2,30 @@
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 
+// `native`: the language's name in its own script, for people who don't read English.
 export const LANGUAGES = [
-  { code: "ta-IN", name: "Tamil" },
-  { code: "en-IN", name: "English" },
-  { code: "hi-IN", name: "Hindi" },
-  { code: "te-IN", name: "Telugu" },
-  { code: "kn-IN", name: "Kannada" },
-  { code: "ml-IN", name: "Malayalam" },
+  { code: "ta-IN", name: "Tamil", native: "தமிழ்" },
+  { code: "en-IN", name: "English", native: "English" },
+  { code: "hi-IN", name: "Hindi", native: "हिन्दी" },
+  { code: "te-IN", name: "Telugu", native: "తెలుగు" },
+  { code: "kn-IN", name: "Kannada", native: "ಕನ್ನಡ" },
+  { code: "ml-IN", name: "Malayalam", native: "മലയാളം" },
 ] as const;
 
 export type ShowLanguage = (typeof LANGUAGES)[number]["code"];
+
+/**
+ * The first show language in the browser's own list ("ta-IN", "ta", "en-GB"...), or Tamil.
+ * Only a starting point: many phones are set to English, so the choice is always shown, never hidden.
+ */
+export function suggestLanguage(): ShowLanguage {
+  const wanted = typeof navigator === "undefined" ? [] : navigator.languages ?? [navigator.language];
+  for (const tag of wanted) {
+    const match = LANGUAGES.find((l) => l.code.split("-")[0] === tag.toLowerCase().split("-")[0]);
+    if (match) return match.code;
+  }
+  return "ta-IN";
+}
 
 const SPOKEN_NAMES: Record<string, string> = {
   "ta-IN": "Tamil", "en-IN": "English", "hi-IN": "Hindi", "te-IN": "Telugu", "kn-IN": "Kannada",

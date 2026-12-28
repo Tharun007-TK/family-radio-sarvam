@@ -10,11 +10,12 @@ import { Phone } from "@/components/Phone";
 import { StateScreen } from "@/components/StateScreen";
 import { COLORS, dp } from "@/lib/design";
 import { InviteBlock } from "@/components/InviteBlock";
+import { LanguageChoice } from "@/components/LanguageChoice";
 import { Button, ErrorText, Field, TextLink, Waking, inputClass } from "@/components/ui";
 import { SaveFamilyButton } from "@/components/SaveFamily";
 import {
-  ACCOUNTS_ON, LANGUAGES, OfflineError, api, clearAccountFamily, recordOnNextToday, setAccountFamily, setListenIn,
-  setToken, wakeApi, type AccountFamily, type Family, type Joined, type ShowLanguage,
+  ACCOUNTS_ON, OfflineError, api, clearAccountFamily, recordOnNextToday, setAccountFamily, setListenIn,
+  setToken, suggestLanguage, wakeApi, type AccountFamily, type Family, type Joined, type ShowLanguage,
 } from "@/lib/api";
 
 export default function CreateFamily() {
@@ -27,6 +28,13 @@ export default function CreateFamily() {
   // Someone signed in with Google who already has families sees them first (Prompt 7B).
   const [existing, setExisting] = useState<AccountFamily[] | null>(null);
   const [startAnyway, setStartAnyway] = useState(false);
+  // The browser's own language, chosen to start with. Known only after the page loads; a choice made
+  // before then is kept.
+  const [language, setLanguage] = useState<ShowLanguage>("ta-IN");
+  const chosen = useRef(false);
+  useEffect(() => {
+    if (!chosen.current) setLanguage(suggestLanguage());
+  }, []);
 
   useEffect(() => {
     if (!ACCOUNTS_ON) return;
@@ -59,13 +67,14 @@ export default function CreateFamily() {
     setBusy(true);
     setError(null);
     const form = new FormData(event.currentTarget);
-    const language = String(form.get("language")) as ShowLanguage;
+    const name = String(form.get("name") ?? "").trim();
     requestId.current ??= crypto.randomUUID();
     try {
       const joined = await api<Joined>("/families", {
         method: "POST",
         json: {
-          family_name: form.get("family_name"), name: form.get("name"), language,
+          // One field less: the family is named after the person who starts it, and can be renamed on Family.
+          family_name: `${name}'s family`, name, language,
           phone: phoneFrom(form),
           request_id: requestId.current,
         },
@@ -136,25 +145,18 @@ export default function CreateFamily() {
             <Link href="/" className="hidden min-h-[44px] items-center text-2xl font-bold tracking-[-0.03em] md:inline-flex">Family Radio</Link>
           </div>
           <h1 className="relative font-semibold tracking-[-0.04em] md:hidden" style={{ fontSize: dp(46), lineHeight: 0.95 }}>
-            Who&apos;s in<br />your family?
+            Start your<br />family.
           </h1>
           <h1 className="relative hidden text-[clamp(56px,7.6vw,100px)] font-semibold leading-[0.86] tracking-[-0.04em] md:block">
-            Who&apos;s<br />in your<br />family?
+            Start<br />your<br />family.
           </h1>
         </header>
         <form onSubmit={submit} aria-busy={busy} className="flex flex-1 flex-col gap-4 px-6 pb-7 pt-6 md:flex-[1_1_420px] md:justify-center md:gap-[22px] md:px-[5%] md:py-14">
           <fieldset disabled={busy} className="contents">
-          <Field label="Family name">
-            <input name="family_name" required maxLength={60} autoComplete="off" className={inputClass} />
-          </Field>
           <Field label="Your name">
             <input name="name" required maxLength={40} autoComplete="given-name" className={inputClass} />
           </Field>
-          <Field label="I'd like to listen in">
-            <select name="language" defaultValue="ta-IN" className={inputClass}>
-              {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
-            </select>
-          </Field>
+          <LanguageChoice value={language} onChange={(code) => { chosen.current = true; setLanguage(code); }} />
           <PhoneField label="Phone number, if you want calls" hint="Only your family sees it. Change +91 if your number is from another country." />
           </fieldset>
           <ErrorText message={error} />
