@@ -47,7 +47,7 @@ The browser talks only to the API. Only the API holds the Sarvam and Supabase ke
 |---|---|---|
 | Voice note to text | **Saaras v4**, `mode="codemix"` | Families mix Tamil and English in one sentence ("project submit பண்ணிட்டேன்"). Codemix keeps both as spoken. Family names are passed as key terms so they are spelled right. |
 | Notes to a host script and a call suggestion | **Sarvam-105B**, chat completions with a strict JSON schema | One request writes the title, the opening, one short intro per note, the closing and who to call. Thinking is off (`reasoning_effort="none"`) to keep it fast and cheap, and `max_tokens` is always set. |
-| Script to the host's voice | **Bulbul v3** for Tamil, **Bulbul v4 Flash** for English | A natural host voice in each show's language. Only the host is synthetic. |
+| Script to the host's voice | **Bulbul v3** for Tamil, Hindi, Telugu, Kannada and Malayalam, **Bulbul v4 Flash** for English | A natural host voice in each show's language. Only the host is synthetic. |
 
 The family's own recordings play in the show exactly as they were recorded. They are never re-voiced
 or copied.
@@ -117,7 +117,8 @@ Deploying: [api/README.md](api/README.md) (Docker on Render) and [web/README.md]
 
 ## Known limits
 
-- **Two languages:** Tamil and English shows. Notes can be spoken in any language Saaras understands.
+- **Six show languages:** Tamil, English, Hindi, Telugu, Kannada and Malayalam. Tamil and English were
+  tested most; the other four have had only a short real check. Notes can be spoken in any language Saaras understands.
 - **Notes are up to 30 seconds** (one Saaras request). The recorder stops at 29.
 - **The free server sleeps.** The first request after a quiet spell can take up to a minute; the app
   says it is waking up and keeps trying.

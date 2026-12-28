@@ -27,7 +27,7 @@ from app.transcribe import transcribe_note
 log = logging.getLogger("family_radio.api")
 router = APIRouter()
 
-LANGUAGE_MESSAGE = "Please choose Tamil or English."
+LANGUAGE_MESSAGE = "Please choose one of the show languages."
 PHONE_PATTERN = re.compile(r"^\+?[0-9][0-9 -]{5,18}$")
 
 

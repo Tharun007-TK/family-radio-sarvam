@@ -120,7 +120,7 @@ def test_a_language_without_a_host_voice_is_refused(two_notes, tmp_path):
     client = FakeSarvam()
     prepared = prepare_notes(client, two_notes, tmp_path / "notes")
     with pytest.raises(ValueError, match="No host voice"):
-        make_episode(client, prepared, "hi-IN", tmp_path / "out")
+        make_episode(client, prepared, "bn-IN", tmp_path / "out")
     assert client.chat_calls == []
 
 
@@ -140,3 +140,12 @@ def test_health():
     response = TestClient(create_app(FakeStore(), lambda on_cost: FakeSarvam())).get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+@pytest.mark.parametrize("language", ["hi-IN", "te-IN", "kn-IN", "ml-IN"])
+def test_a_show_in_a_new_language_uses_the_shubh_voice(two_notes, tmp_path, language):
+    client = FakeSarvam()
+    prepared = prepare_notes(client, two_notes, tmp_path / "notes")
+    episode = make_episode(client, prepared, language, tmp_path / "out")
+    assert episode.mp3_path.exists()
+    assert {(c["language"], c["voice"].speaker) for c in client.speak_calls} == {(language, "shubh")}

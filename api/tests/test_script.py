@@ -297,3 +297,38 @@ def test_a_slightly_long_tamil_reason_is_kept_and_only_a_very_long_one_hidden():
     kept = "இ" * 200
     assert parse_script(good(call_reason=kept), NAMES, "ta-IN").call_reason == kept
     assert parse_script(good(call_reason="இ" * 221), NAMES, "ta-IN").call_reason == ""
+
+
+# --- Hindi, Telugu, Kannada and Malayalam shows (added 28 December) ---
+
+NEW_LANGUAGES = [
+    ("hi-IN", "Hindi", "Devanagari script", "आज मेरा घुटना थोड़ा दर्द कर रहा है।"),
+    ("te-IN", "Telugu", "Telugu script", "ఈరోజు నా మోకాలు కొంచెం నొప్పిగా ఉంది."),
+    ("kn-IN", "Kannada", "Kannada script", "ಇವತ್ತು ನನ್ನ ಮಂಡಿ ಸ್ವಲ್ಪ ನೋವಾಗ್ತಿದೆ."),
+    ("ml-IN", "Malayalam", "Malayalam script", "ഇന്ന് എന്റെ മുട്ട് കുറച്ച് വേദനിക്കുന്നു."),
+]
+
+
+@pytest.mark.parametrize("language,name,script_name,reason", NEW_LANGUAGES)
+def test_a_new_language_show_keeps_a_reason_in_its_own_script(language, name, script_name, reason):
+    assert parse_script(good(call_reason=reason), NAMES, language).call_reason == reason
+
+
+@pytest.mark.parametrize("language,name,script_name,reason", NEW_LANGUAGES)
+def test_a_new_language_show_hides_a_reason_in_another_script(language, name, script_name, reason):
+    tamil = "இன்னைக்கு முட்டி கொஞ்சம் வலிக்குது."
+    assert parse_script(good(call_reason=tamil), NAMES, language).call_reason == ""
+
+
+@pytest.mark.parametrize("language,name,script_name,reason", NEW_LANGUAGES)
+def test_a_new_language_prompt_names_its_language_script_and_spoken_style(language, name, script_name, reason):
+    system = build_messages(NOTES, language, with_schema=True)[0]["content"]
+    assert f"in {name}" in system and script_name in system
+    assert f"spoken, everyday {name}" in system
+
+
+@pytest.mark.parametrize("language", ["hi-IN", "te-IN", "kn-IN", "ml-IN"])
+def test_a_new_language_has_the_shubh_voice(language):
+    from app import config
+
+    assert config.VOICES[language] == config.Voice(model="bulbul:v3", speaker="shubh")

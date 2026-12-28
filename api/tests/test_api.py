@@ -145,9 +145,11 @@ def test_join_attempts_are_limited_by_ip(env):
     assert r.status_code == 429
 
 
-def test_only_tamil_and_english_are_offered(env):
-    r = env.client.post("/families", json={"family_name": "X", "name": "Y", "language": "hi-IN"})
+def test_only_the_six_show_languages_are_offered(env):
+    r = env.client.post("/families", json={"family_name": "X", "name": "Y", "language": "bn-IN"})
     assert r.status_code == 422
+    r = env.client.post("/families", json={"family_name": "X", "name": "Y", "language": "hi-IN"})
+    assert r.status_code == 201
 
 
 def test_requests_without_a_valid_token_are_refused(env):

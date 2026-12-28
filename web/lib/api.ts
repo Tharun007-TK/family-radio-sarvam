@@ -5,6 +5,10 @@ export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:800
 export const LANGUAGES = [
   { code: "ta-IN", name: "Tamil" },
   { code: "en-IN", name: "English" },
+  { code: "hi-IN", name: "Hindi" },
+  { code: "te-IN", name: "Telugu" },
+  { code: "kn-IN", name: "Kannada" },
+  { code: "ml-IN", name: "Malayalam" },
 ] as const;
 
 export type ShowLanguage = (typeof LANGUAGES)[number]["code"];

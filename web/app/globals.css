@@ -10,9 +10,15 @@
   --color-ink: #16120e;
   --color-paper: #f6f4ef;
   --font-sans: var(--font-familjen), system-ui, sans-serif;
-  --font-indic: var(--font-noto-tamil), var(--font-familjen), sans-serif;
-  /* Mixed lines: Latin letters in Familjen Grotesk, Tamil letters fall through to Noto Sans Tamil. */
-  --font-mixed: var(--font-familjen), var(--font-noto-tamil), sans-serif;
+  --font-indic: var(--font-noto-all), var(--font-familjen), sans-serif;
+  /* Mixed lines: Latin letters in Familjen Grotesk, Indian letters fall through to the right Noto Sans. */
+  --font-mixed: var(--font-familjen), var(--font-noto-all), sans-serif;
+}
+
+/* Every Noto Sans for Indian scripts, used by --font-indic and --font-mixed. */
+:root {
+  --font-noto-all: var(--font-noto-tamil), var(--font-noto-devanagari), var(--font-noto-telugu),
+    var(--font-noto-kannada), var(--font-noto-malayalam);
 }
 
 html {

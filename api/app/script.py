@@ -29,9 +29,23 @@ INDIAN_SCRIPT = re.compile(r"[\u0900-\u0D7F]")
 # The one Indian script each show language may use in its title and call_reason. Latin letters are
 # always fine (Tamil families say "office" and "phone"). The model once copied a Tamil note's words
 # into an English show's reason, so anything else counts as the wrong script.
-SHOW_SCRIPTS = {"ta-IN": re.compile(r"[\u0B80-\u0BFF]"), "en-IN": None}
+SHOW_SCRIPTS = {
+    "ta-IN": re.compile(r"[\u0B80-\u0BFF]"),
+    "en-IN": None,
+    "hi-IN": re.compile(r"[\u0900-\u097F]"),  # Devanagari
+    "te-IN": re.compile(r"[\u0C00-\u0C7F]"),
+    "kn-IN": re.compile(r"[\u0C80-\u0CFF]"),
+    "ml-IN": re.compile(r"[\u0D00-\u0D7F]"),
+}
 # How the prompt names each show language's script.
-SCRIPT_NAMES = {"ta-IN": "Tamil script", "en-IN": "English letters"}
+SCRIPT_NAMES = {
+    "ta-IN": "Tamil script",
+    "en-IN": "English letters",
+    "hi-IN": "Devanagari script",
+    "te-IN": "Telugu script",
+    "kn-IN": "Kannada script",
+    "ml-IN": "Malayalam script",
+}
 # The prompt uses <name> as a placeholder. A reply that still contains it copied the prompt.
 PLACEHOLDER = re.compile(r"<\s*name\s*>", re.IGNORECASE)
 
@@ -73,6 +87,11 @@ TAMIL_RULES = (
 LANGUAGE_RULES = {
     "ta-IN": TAMIL_RULES,
     "en-IN": "Use simple, warm, everyday Indian English.",
+    # The same idea as Tamil: how a family talks at home, not the formal written language.
+    **{code: (
+        f"Write in simple, spoken, everyday {name}, the way a family talks at home, never formal or "
+        "literary. Everyday English words that families use, like office or phone, can stay in English."
+    ) for code, name in (("hi-IN", "Hindi"), ("te-IN", "Telugu"), ("kn-IN", "Kannada"), ("ml-IN", "Malayalam"))},
 }
 
 

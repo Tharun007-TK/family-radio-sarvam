@@ -115,7 +115,7 @@ function WebsiteHome() {
 
       <section className={`flex flex-col gap-7 pb-[88px] ${show ? "" : "pt-20"} ${sitePad}`}>
         <h2 className="text-2xl font-semibold tracking-[-0.02em]">Tune in to your language</h2>
-        <p className="text-[clamp(34px,5.4vw,68px)] font-semibold leading-[1.02] tracking-[-0.04em]">Tamil and English.</p>
+        <p className="text-[clamp(34px,5.4vw,68px)] font-semibold leading-[1.02] tracking-[-0.04em]">Tamil, English, Hindi, Telugu, Kannada and Malayalam.</p>
       </section>
 
       <SiteFooter />

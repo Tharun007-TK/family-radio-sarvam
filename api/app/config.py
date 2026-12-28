@@ -33,8 +33,9 @@ class Voice:
     speaker: str
 
 
-# The host's voice for each show language. Only Tamil and English are set up and tested.
-# Notes can still be spoken in any language Saaras understands.
+# The host's voice for each show language. Notes can still be spoken in any language Saaras understands.
+# Hindi, Telugu, Kannada and Malayalam use Bulbul v3's "shubh", which Sarvam's v3 guide recommends
+# for all four (checked 28 December 2026).
 VOICES: dict[str, Voice] = {
     "ta-IN": Voice(
         model=os.getenv("TAMIL_TTS_MODEL", "bulbul:v3"),
@@ -44,6 +45,7 @@ VOICES: dict[str, Voice] = {
         model=os.getenv("ENGLISH_TTS_MODEL", "bulbul:v4-flash"),
         speaker=os.getenv("ENGLISH_TTS_SPEAKER", "neha_en_latenight"),
     ),
+    **{code: Voice(model="bulbul:v3", speaker="shubh") for code in ("hi-IN", "te-IN", "kn-IN", "ml-IN")},
 }
 
 LANGUAGE_NAMES = {
