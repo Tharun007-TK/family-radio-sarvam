@@ -241,7 +241,7 @@ secret key never goes in `web/`.
   Vercel and Render redeploy from main.
 - **One page for phones and laptops:** the opening with the real Dial, "who speaks when" bar, How it
   works (a real piece of the app in each step), the six languages in their own scripts (laptops now
-  too), privacy promises (phones only), and "Who will you call today?".
+  too), privacy promises (laptops too since `1b23e32`), and "Who will you call today?".
 - **One audio player for the whole page** (`web/components/SampleDial.tsx`): the Dial, the bar and
   Hear a sample always agree, and two sounds never play together. Audio loads only after a tap.
 - **Checked live, no credits:** 320, 360, 768 and 1440 px; both samples play to the end; Home,
@@ -255,7 +255,17 @@ secret key never goes in `web/`.
   light vibration; vertical swipes still scroll; two fingers, Play and taps never turn it by accident.
   On Show a turn never makes a show: an existing one opens, otherwise "Make the show in ..." waits for
   a tap. Checked with real touch events at 320, 360 and 768/1024 px (mouse) against the fake API.
-  Not checked on a real phone yet. Laptops still have no privacy section on Home.
+  Not checked on a real phone yet.
+- **Laptop privacy section** (`1b23e32`): the same three promises as the phone and the Privacy page
+  (`web/lib/promises.ts`), three columns on lotus, link to /privacy. The headline breaks only as
+  "What's said at home / stays at home.", never leaving "home." alone.
+- **First-time hint** (`fd8317d`): "Swipe to change language" on phones, above the pointer; "Drag to
+  change language" on laptops, in white inside the wheel under the coil (beside the pointer it touched
+  the buttons at 1024 px). Shown once per browser (`family-radio-dial-nudged` in localStorage).
+- **Show page fix** (`fd8317d`): the dial moves to the chosen language at once; the check for an
+  existing show then opens it or offers "Make the show in ...". Before, quick arrow presses could be lost.
+- **Live now: `fd8317d`.** Checked live: the hint at 360 to 1920 px, the laptop privacy section, and the
+  landing checks (14/14). To undo only these, reset main to `6fa9814`; the whole redesign, `6ac441c`.
 - Phone page is about 5.2 screens long (asked for about 5).
 
 ## Next things
