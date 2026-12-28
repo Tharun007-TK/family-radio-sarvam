@@ -193,17 +193,25 @@ function OneShow() {
 
 
 function WebsiteHome() {
-  const sample = useSample();
-  const show = sample.kind === "ready" ? sample.sample.shows[0] : null;
   return (
     <div className="bg-white text-ink">
 
 
 
 
-      <section className={`flex flex-col gap-7 pb-[88px] ${show ? "" : "pt-20"} ${sitePad}`}>
-        <h2 className="text-2xl font-semibold tracking-[-0.02em]">Tune in to your language</h2>
-        <p className="text-[clamp(34px,5.4vw,68px)] font-semibold leading-[1.02] tracking-[-0.04em]">Tamil, English, Hindi, Telugu, Kannada and Malayalam.</p>
+      <section aria-labelledby="lang-title-wide" className={`flex flex-col gap-8 pb-[96px] pt-[96px] ${sitePad}`}>
+        <div className="flex flex-col gap-4">
+          <h2 id="lang-title-wide" className="text-[clamp(40px,4.4vw,60px)] font-semibold leading-[0.95] tracking-[-0.035em]">Tune in to your language</h2>
+          <p className="text-[20px] leading-[1.4]">The host speaks your language. Everyone&apos;s own voice stays as it is.</p>
+        </div>
+        <ul className="grid grid-cols-3 gap-x-8 gap-y-10">
+          {LANGUAGES.map((l) => (
+            <li key={l.code} lang={l.code} className="flex flex-col border-t-[3px] border-ink pt-4">
+              <span className="font-mixed text-[40px] font-semibold leading-[1.4]">{l.native}</span>
+              {l.native !== l.name && <span className="text-[18px]" lang="en">{l.name}</span>}
+            </li>
+          ))}
+        </ul>
       </section>
 
       <SiteFooter />
