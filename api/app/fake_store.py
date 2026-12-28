@@ -2,11 +2,21 @@
 
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+
+
+_last = datetime.min.replace(tzinfo=timezone.utc)
+_clock = threading.Lock()
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    """Always later than the last one. The Windows clock can give two rows made in a row the same time,
+    and then "oldest first" (the family's creator) would fall to their random ids."""
+    global _last
+    with _clock:
+        now = max(datetime.now(timezone.utc), _last + timedelta(microseconds=1))
+        _last = now
+    return now.isoformat()
 
 
 class FakeStore:
