@@ -212,7 +212,7 @@ def create_family(body: NewFamily, request: Request) -> dict:
 
     def make() -> dict:
         # Counted only when a family is really made: a repeated sign-up gets its saved answer instead.
-        if not request.app.state.family_limiter.allow(ip):
+        if config.FAMILY_LIMIT_ON and not request.app.state.family_limiter.allow(ip):
             raise HTTPException(429, "Lots of families were started from this network in the last hour. "
                                      "Please try again in a little while.")
         family = store.create_family(body.family_name, new_invite_code())

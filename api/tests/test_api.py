@@ -529,7 +529,8 @@ def create_from(env, forwarded, request_id=None, family="Pickle House"):
     return env.client.post("/families", headers={"x-forwarded-for": forwarded}, json=body)
 
 
-def test_making_families_is_limited_per_network_with_a_kind_message(env):
+def test_making_families_is_limited_per_network_with_a_kind_message(env, monkeypatch):
+    monkeypatch.setattr(config, "FAMILY_LIMIT_ON", True)
     for _ in range(config.FAMILIES_PER_IP_PER_HOUR):
         assert create_from(env, "203.0.113.7").status_code == 201
     r = create_from(env, "203.0.113.7")
@@ -542,9 +543,17 @@ def test_the_family_limit_is_generous_for_people_sharing_one_network():
     assert config.FAMILIES_PER_IP_PER_HOUR >= 10
 
 
-def test_the_same_signup_sent_again_does_not_count_toward_the_family_limit(env):
+def test_the_same_signup_sent_again_does_not_count_toward_the_family_limit(env, monkeypatch):
+    monkeypatch.setattr(config, "FAMILY_LIMIT_ON", True)
     request_id = "a" * 32
     for _ in range(config.FAMILIES_PER_IP_PER_HOUR + 3):
         assert create_from(env, "203.0.113.7", request_id=request_id).status_code == 201
     assert len(env.store.families) == 1
     assert create_from(env, "203.0.113.7").status_code == 201  # still room for new families
+
+
+def test_the_family_limit_is_off_until_the_visitor_address_is_fixed(env):
+    # The live server's last forwarded entry is Render's proxy, so the limit would be shared by everyone.
+    assert config.FAMILY_LIMIT_ON is False
+    for _ in range(config.FAMILIES_PER_IP_PER_HOUR + 2):
+        assert create_from(env, "203.0.113.7").status_code == 201
