@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { Coil } from "@/components/Coil";
 import { Phone } from "@/components/Phone";
+import { HowItWorks } from "@/components/landing/HowItWorks";
 import { PlayerDial, SamplePlayer, useNowSpeaking, useSamplePlayer } from "@/components/SampleDial";
 import { PauseIcon, PlayIcon } from "@/components/Recorder";
 import { useSignedIn } from "@/components/SaveFamily";
@@ -24,6 +25,7 @@ export function Landing() {
   const page = (
     <>
       <Opening />
+      <HowItWorks />
       <Phone className="md:hidden">
         <PhoneMore />
       </Phone>
@@ -133,18 +135,6 @@ function PhoneMore() {
     <>
       {show && <MostlyFamily show={show} phone />}
 
-      <section aria-labelledby="how-title" className="flex flex-col">
-        <h2 id="how-title" className="px-6 pb-6 pt-14 text-[40px] font-semibold leading-[0.95] tracking-[-0.035em]">How it works</h2>
-        {STEPS.map((s) => (
-          <div key={s.title} className={`on-dark flex min-h-[240px] flex-col justify-between gap-8 px-6 py-7 text-white ${s.bg}`}>
-            <h3 className="text-[64px] font-semibold leading-[0.88] tracking-[-0.04em]">{s.title}</h3>
-            <p className="text-[18px] leading-[1.4]">{s.text}</p>
-          </div>
-        ))}
-        <div className="px-6 pt-4">
-          <TextLink href="/how">More about how it works</TextLink>
-        </div>
-      </section>
 
       <section aria-labelledby="lang-title" className="flex flex-col gap-6 px-6 pb-14 pt-12">
         <h2 id="lang-title" className="text-[40px] font-semibold leading-[0.95] tracking-[-0.035em]">Tune in to your language</h2>
@@ -201,11 +191,6 @@ function MostlyFamily({ show, phone = false }: { show: SampleShow; phone?: boole
   );
 }
 
-const STEPS = [
-  { title: "Speak", text: "Tap once and tell your family about your day. No typing.", bg: "bg-kumkum" },
-  { title: "Tune", text: "Turn the dial to your language. The host changes. Your family's voices stay real.", bg: "bg-ink" },
-  { title: "Call", text: "Each show ends with one person worth calling tonight, and the reason why.", bg: "bg-peacock" },
-];
 
 function WebsiteHome() {
   const sample = useSample();
@@ -213,14 +198,6 @@ function WebsiteHome() {
   return (
     <div className="bg-white text-ink">
 
-      <section className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))]">
-        {STEPS.map((s) => (
-          <div key={s.title} className={`flex min-h-[380px] flex-col justify-between p-8 text-white ${s.bg}`}>
-            <h2 className="text-[72px] font-semibold leading-[0.88] tracking-[-0.04em]">{s.title}</h2>
-            <p className="text-[20px] leading-[1.4]">{s.text}</p>
-          </div>
-        ))}
-      </section>
 
       {show && <MostlyFamily show={show} />}
 
