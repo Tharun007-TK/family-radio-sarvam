@@ -45,7 +45,6 @@ the web app shows a "waking up" message and retries for 90 seconds.
 ## Failed or not set
 - **Render Health Check Path** is still empty. Set it to `/health` by hand: Render dashboard >
   family-radio-sarvam > Settings > Health Checks. The Render tools here cannot change it.
-- **No sample show:** `web/public/sample/` has the example and the steps, but no `sample.json` or MP3s.
 
 ## Never tested
 - The full live flow **after** the 28 December fixes (shorter reason, call note, delete everything).
@@ -273,6 +272,6 @@ secret key never goes in `web/`.
 1. **Final check (29 Dec):** the full live flow with a brand-new family (about Rs 2), then open every
    submitted link in a private window, and record the results here.
 2. Set the Render Health Check Path to `/health`.
-3. Record the demo video, add its link to README.md, and add the sample show if the voices are ready.
+3. Record the demo video and add its link to README.md.
 4. Real-phone checks still open: scan the invite QR with a phone camera; a native speaker's view of
    Hindi, Telugu, Kannada and Malayalam (including the new no-gender rule).

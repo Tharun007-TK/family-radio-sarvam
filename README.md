@@ -164,7 +164,8 @@ Deploying: [api/README.md](api/README.md) (Docker on Render) and [web/README.md]
 - **Pages wait on a far-away database.** The server (Oregon) and the database are in different
   regions. Reads that don't depend on each other now run at the same time, and a page you come back
   to shows what it had at once while it refreshes. A first visit still takes about a second.
-- **No sample show yet** on the home page; the site says so instead.
+- **One sample show** on the home page and `/listen`: a real 14-second Tamil note by its owner, who
+  agreed to it, in a Tamil and an English show.
 - **Google's sign-in screen shows the Supabase address** (`….supabase.co`), not "Family Radio";
   showing our own address needs a paid custom domain. The Google app has no logo, because a logo needs
   Google's review, which takes days.
