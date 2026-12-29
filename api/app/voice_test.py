@@ -4,6 +4,7 @@
     uv run python -m app.voice_test round1 --dry-run   # what it would make, and the cost
     uv run python -m app.voice_test round1             # makes the clips (real Sarvam)
     uv run python -m app.voice_test round2 ta-IN=C,D kn-IN=A,B te-IN=B,E   # the picks, at 0.8 and 0.95
+    uv run python -m app.voice_test final [--dry-run]   # the shortlist, named by voice, at 0.8
 
 Every voice in a language reads the same host line. Files are named A, B, C... in a shuffled order,
 and the answers go to a separate file, so listeners are not influenced. Files go to data/voice-test/.
@@ -34,7 +35,8 @@ LINES = dict(OLD_LINES)
 if LINES_FILE.exists():
     LINES.update({k: v["line"] for k, v in json.loads(LINES_FILE.read_text(encoding="utf-8")).items()})
 
-FOLDERS = {"ta-IN": "tamil", "kn-IN": "kannada", "te-IN": "telugu"}
+FOLDERS = {"ta-IN": "tamil", "kn-IN": "kannada", "te-IN": "telugu",
+           "hi-IN": "hindi", "ml-IN": "malayalam", "en-IN": "english"}
 
 # The voices to compare (bulbul:v3), plus the live voice if it is not already in the list.
 CANDIDATES = {
@@ -44,6 +46,61 @@ CANDIDATES = {
 }
 MODEL = "bulbul:v3"
 LIMIT_RUPEES = 6.0
+
+
+# The shortlist (29 December, afternoon): two voices per language, named files, temperature 0.8.
+FINAL = {
+    "ta-IN": [("ishita", "bulbul:v3"), ("ritu", "bulbul:v3")],
+    "te-IN": [("priya", "bulbul:v3"), ("neha", "bulbul:v3")],
+    "kn-IN": [("neha", "bulbul:v3"), ("ishita", "bulbul:v3")],
+    "hi-IN": [("priya", "bulbul:v3"), ("suhani", "bulbul:v3")],
+    "ml-IN": [("pooja", "bulbul:v3"), ("shubh", "bulbul:v3")],
+    "en-IN": [("neha_en_latenight", "bulbul:v4-flash"), ("ishita", "bulbul:v3")],
+}
+FINAL_LIMIT_RUPEES = 5.0
+
+
+def make_final(dry: bool) -> None:
+    folder = OUT / "final"
+    plan = [(lang, speaker, model) for lang, voices in FINAL.items() for speaker, model in voices
+            if not (folder / f"{FOLDERS[lang]}-{speaker}.wav").exists()]  # never remake a clip we have
+    total = sum(len(LINES[lang]) / 1000 * config.PRICE_TTS_PER_1000_CHARS[model] for lang, _, model in plan)
+    for lang, speaker, model in plan:
+        print(f"  {FOLDERS[lang]:9} {speaker:18} {model:16} {len(LINES[lang])} chars")
+    print(f"{len(plan)} clips, estimated Rs {total:.2f} (limit Rs {FINAL_LIMIT_RUPEES:.2f})")
+    if total > FINAL_LIMIT_RUPEES:
+        raise SystemExit("Over the limit: nothing was made.")
+    if dry:
+        return
+    from sarvamai import SarvamAI
+
+    client = SarvamAI(api_subscription_key=config.sarvam_api_key())
+    folder.mkdir(parents=True, exist_ok=True)
+    spent, report = 0.0, []
+    for lang, speaker, model in plan:
+        price = len(LINES[lang]) / 1000 * config.PRICE_TTS_PER_1000_CHARS[model]
+        if spent + price > FINAL_LIMIT_RUPEES:
+            print("Stopped before going over the limit."); break
+        name = f"{FOLDERS[lang]}-{speaker}"
+        try:
+            response = client.text_to_speech.convert(
+                text=LINES[lang], language_code=lang, model=model, speaker=speaker,
+                speech_sample_rate=config.SAMPLE_RATE, pace=1.0, temperature=0.8)
+        except Exception as e:  # a speaker the model refuses: report it, don't retry
+            report.append(f"{name}: REFUSED ({type(e).__name__}: {str(e)[:160]})")
+            print(report[-1]); continue
+        spent += price
+        raw = folder / f"{name}.raw.wav"
+        raw.write_bytes(base64.b64decode(response.audios[0]))
+        audio.to_wav(raw, folder / f"{name}.wav")
+        raw.unlink()
+        report.append(f"{name}: {model}, temperature 0.8, pace 1.0")
+        print(f"{name}.wav made")
+    for lang in FINAL:
+        (folder / f"{FOLDERS[lang]}-line.txt").write_text(LINES[lang] + f"\n\nMeaning: {MEANING}\n", encoding="utf-8")
+    with open(folder / "made.txt", "a", encoding="utf-8") as f:
+        f.write("\n".join(report) + f"\nEstimated cost of this batch: Rs {spent:.2f}\n")
+    print(f"Estimated cost: Rs {spent:.2f}")
 
 
 def voices_for(language: str) -> list[str]:
@@ -140,6 +197,8 @@ def write_lines(only: list[str] | None = None) -> None:
 def main(argv: list[str]) -> None:
     if argv and argv[0] == "lines":
         return write_lines(argv[1:] or None)
+    if argv and argv[0] == "final":
+        return make_final("--dry-run" in argv)
     if not argv or argv[0] not in ("round1", "round2"):
         raise SystemExit(__doc__)
     dry = "--dry-run" in argv
