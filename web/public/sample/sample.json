@@ -6,28 +6,28 @@
       "parts": [
         {
           "kind": "host",
-          "text": "எல்லாரும் இன்னைக்கு நம்ம family radio show-க்கு வந்திருங்க. இன்னைக்கு ஒரு சுவாரஸ்யமான voice note வந்திருக்கு.",
           "start": 0.0,
-          "end": 9.39
+          "end": 9.34,
+          "text": "வணக்கம் குடும்பத்தினரே! இன்னைக்கு நம்ம ரேடியோ ஷோல ஒரே ஒரு voice note தான் வந்திருக்கு. அத அப்படியே கேளுங்க."
         },
         {
           "kind": "host",
-          "text": "இப்போ Kavi-கிட்ட இருந்து ஒரு voice note வந்திருக்கு. அவங்க இன்னைக்கு காலையில தனியா சாம்பார் வச்சதா சொல்லிருக்காங்க.",
-          "start": 9.79,
-          "end": 16.36
+          "start": 9.74,
+          "end": 16.85,
+          "text": "Kavi இன்னைக்கு காலையில தனியா சாம்பார் வச்சிருக்காங்க. அத பத்தி கொஞ்சம் சொல்லிருக்காங்க, இதோ கேளுங்க."
         },
         {
           "kind": "note",
           "name": "Kavi",
-          "text": "இன்னைக்கு காலையில நான் தனியா சாம்பார் வச்சேன். இப்போ கொஞ்சம் ஆறிருச்சு. ஆனா எல்லாரும் சாப்பிட்டாங்க. அடுத்த தடவை ஊட்டிட்டுட்டு இந்த சாம்பார் எப்படி பண்ணனும்னு கத்துக்க போறேன்.",
-          "start": 16.76,
-          "end": 31.01
+          "start": 17.25,
+          "end": 31.5,
+          "text": "இன்னைக்கு காலையில நான் தனியா சாம்பார் வச்சேன். இப்போ கொஞ்சம் ஆறிருச்சு. ஆனா எல்லாரும் சாப்பிட்டாங்க. அடுத்த தடவை cook பண்ணும்போது இந்த சாம்பார் எப்படி பண்ணனும்னு கத்துக்க போறேன்."
         },
         {
           "kind": "host",
-          "text": "சாம்பார் நல்லா வந்திருக்குன்னு Kavi சொல்லிருக்காங்க, அதனால யாராவது இன்னைக்கு Kavi-க்கு ஒரு call பண்ணி பாராட்டுங்க.",
-          "start": 31.41,
-          "end": 39.17
+          "start": 31.9,
+          "end": 44.4,
+          "text": "இன்னைக்கு ராத்திரி யாராவது Kavi-க்கு ஒரு call பண்ணுங்க. அவங்க அடுத்த தடவை cook பண்ணும்போது இந்த சாம்பார் எப்படி பண்ணனும்னு கத்துக்க போறதா சொல்லிருக்காங்க."
         }
       ]
     },
@@ -37,28 +37,28 @@
       "parts": [
         {
           "kind": "host",
-          "text": "Hello family, welcome to today's little show. We have one note to share with everyone today.",
           "start": 0.0,
-          "end": 6.56
+          "end": 7.36,
+          "text": "Hello family, welcome to today's little show. We have one lovely voice note to share with everyone today."
         },
         {
           "kind": "host",
-          "text": "Next up is Kavi, who tried making sambar all by themselves this morning.",
-          "start": 6.96,
-          "end": 13.28
+          "start": 7.76,
+          "end": 13.12,
+          "text": "First up is Kavi, who has a nice update about the morning meal."
         },
         {
           "kind": "note",
           "name": "Kavi",
-          "text": "இன்னைக்கு காலையில நான் தனியா சாம்பார் வச்சேன். இப்போ கொஞ்சம் ஆறிருச்சு. ஆனா எல்லாரும் சாப்பிட்டாங்க. அடுத்த தடவை ஊட்டிட்டுட்டு இந்த சாம்பார் எப்படி பண்ணனும்னு கத்துக்க போறேன்.",
-          "start": 13.68,
-          "end": 27.93
+          "start": 13.52,
+          "end": 27.77,
+          "text": "இன்னைக்கு காலையில நான் தனியா சாம்பார் வச்சேன். இப்போ கொஞ்சம் ஆறிருச்சு. ஆனா எல்லாரும் சாப்பிட்டாங்க. அடுத்த தடவை cook பண்ணும்போது இந்த சாம்பார் எப்படி பண்ணனும்னு கத்துக்க போறேன்."
         },
         {
           "kind": "host",
-          "text": "Let us wrap up the show. Someone give Kavi a call tonight so they can learn how to make this sambar next time.",
-          "start": 28.33,
-          "end": 37.05
+          "start": 28.17,
+          "end": 36.49,
+          "text": "Let us wrap up today's show. Someone give Kavi a call tonight to hear more about how the sambar turned out."
         }
       ]
     }
