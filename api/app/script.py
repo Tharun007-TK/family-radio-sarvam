@@ -91,15 +91,17 @@ SOUND_RULES = """How it should sound:
 - Facts come first. The host may add warmth, but never a new fact, opinion, praise, result or feeling that is not in the note: not "it was delicious", not "they did a great job", not "they must be proud".
 - Talk like a relative at home telling the family what everyone said today: not a news reader, and not a translation from English. Use the words people really say at home.
 - Short sentences of different lengths. Use commas where a person would pause, and a few exclamation marks where they fit, never on every line.
-- At most one natural reaction per intro, in {lang}, the kind a relative would make, like "oh!" or "look at that!". A reaction never judges or praises what someone did. Many intros need none.
+- At most one natural reaction per intro, in {lang}, the kind a relative would make, like "oh!" or "look at that!". A reaction never judges or praises what someone did, and it is never the last word on its own: never end a line with "Look." or "Oh!". Many intros need none.
 - Keep everyday English words that families use, like show, voice note, phone, office or call, in English letters.
 - No stock greeting or farewell translated from another language, like "welcome to today's show" or "that's all for today". Start and end the way a relative would."""
 
-# The languages that use SOUND_RULES. Hindi keeps the live prompt word for word: in a real check on
-# 29 December (3 runs per language, script only, the public sample note) Hindi with the new rules changed
-# or added a fact in every run ("everyone liked it", "will teach" for "will learn"), more than its live
-# version did. The other five were as accurate as live or more (Tamil stopped inventing praise).
-NEW_STYLE_LANGUAGES = {"ta-IN", "en-IN", "te-IN", "kn-IN", "ml-IN"}
+# The languages that use SOUND_RULES. A real check on 29 December (3 runs per language, script only, the
+# public sample note) kept them only where the host added nothing that was not in the note: Tamil and
+# Kannada. The others keep the live prompt word for word, because with the new rules the host added or
+# changed something: English "learn it properly" and "by being guided"; Hindi "everyone liked it" and
+# "teach" for "learn"; Telugu "let's continue the program" at the very end; Malayalam "yesterday" for
+# "today" and "gave it to everyone".
+NEW_STYLE_LANGUAGES = {"ta-IN", "kn-IN"}
 LIVE_ENGLISH_WORDS = "Everyday English words that families use, like office or phone, can stay in English. "
 
 LANGUAGE_RULES = {

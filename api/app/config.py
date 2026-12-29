@@ -31,21 +31,28 @@ TTS_MAX_CHARS = 2500  # Bulbul's limit per request
 class Voice:
     model: str
     speaker: str
+    pace: float = 1.0
+    temperature: float = 0.8
 
 
 # The host's voice for each show language. Notes can still be spoken in any language Saaras understands.
-# Hindi, Telugu, Kannada and Malayalam use Bulbul v3's "shubh", which Sarvam's v3 guide recommends
-# for all four (checked 28 December 2026).
+# Chosen by listening on 29 December: reviewers found the old voices (vijay, shubh) robotic in Tamil,
+# Telugu and Kannada. Every voice is at temperature 0.8 (a little more expressive than Sarvam's 0.6);
+# Tamil ishita is slowed to pace 0.92, because at 1.0 she rushed.
 VOICES: dict[str, Voice] = {
     "ta-IN": Voice(
         model=os.getenv("TAMIL_TTS_MODEL", "bulbul:v3"),
-        speaker=os.getenv("TAMIL_TTS_SPEAKER", "vijay"),
+        speaker=os.getenv("TAMIL_TTS_SPEAKER", "ishita"),
+        pace=0.92,
     ),
     "en-IN": Voice(
         model=os.getenv("ENGLISH_TTS_MODEL", "bulbul:v4-flash"),
         speaker=os.getenv("ENGLISH_TTS_SPEAKER", "neha_en_latenight"),
     ),
-    **{code: Voice(model="bulbul:v3", speaker="shubh") for code in ("hi-IN", "te-IN", "kn-IN", "ml-IN")},
+    "hi-IN": Voice(model="bulbul:v3", speaker="priya"),
+    "te-IN": Voice(model="bulbul:v3", speaker="priya"),
+    "kn-IN": Voice(model="bulbul:v3", speaker="neha"),
+    "ml-IN": Voice(model="bulbul:v3", speaker="pooja"),
 }
 
 LANGUAGE_NAMES = {

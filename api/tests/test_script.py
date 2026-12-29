@@ -327,11 +327,40 @@ def test_a_new_language_prompt_names_its_language_script_and_spoken_style(langua
     assert f"spoken, everyday {name}" in system
 
 
-@pytest.mark.parametrize("language", ["hi-IN", "te-IN", "kn-IN", "ml-IN"])
-def test_a_new_language_has_the_shubh_voice(language):
+def test_the_voices_chosen_by_listening():
     from app import config
 
-    assert config.VOICES[language] == config.Voice(model="bulbul:v3", speaker="shubh")
+    chosen = {lang: (v.model, v.speaker, v.pace, v.temperature) for lang, v in config.VOICES.items()}
+    assert chosen == {
+        "ta-IN": ("bulbul:v3", "ishita", 0.92, 0.8),
+        "en-IN": ("bulbul:v4-flash", "neha_en_latenight", 1.0, 0.8),
+        "hi-IN": ("bulbul:v3", "priya", 1.0, 0.8),
+        "te-IN": ("bulbul:v3", "priya", 1.0, 0.8),
+        "kn-IN": ("bulbul:v3", "neha", 1.0, 0.8),
+        "ml-IN": ("bulbul:v3", "pooja", 1.0, 0.8),
+    }
+
+
+def test_pace_and_temperature_reach_sarvam():
+    import base64
+    from types import SimpleNamespace
+
+    from app import config
+    from app.sarvam import SarvamClient
+
+    sent = {}
+
+    class Recorder:
+        class text_to_speech:
+            @staticmethod
+            def convert(**kwargs):
+                sent.update(kwargs)
+                return SimpleNamespace(audios=[base64.b64encode(b"RIFF").decode()])
+
+    client = SarvamClient.__new__(SarvamClient)  # no real Sarvam client is ever made
+    client._client, client.total_cost, client.on_cost = Recorder, 0.0, None
+    client.speak("வணக்கம்", "ta-IN", config.VOICES["ta-IN"])
+    assert (sent["speaker"], sent["pace"], sent["temperature"]) == ("ishita", 0.92, 0.8)
 
 
 @pytest.mark.parametrize("language", ["ta-IN", "hi-IN", "te-IN", "kn-IN", "ml-IN"])
@@ -400,7 +429,8 @@ def test_the_app_written_call_sentence_has_no_gendered_word(language):
 
 # --- How the host should sound (29 December): native speakers said the host sounds robotic ---
 
-NEW_STYLE = ["ta-IN", "en-IN", "te-IN", "kn-IN", "ml-IN"]
+NEW_STYLE = ["ta-IN", "kn-IN"]
+LIVE_STYLE = ["en-IN", "hi-IN", "te-IN", "ml-IN"]
 
 
 @pytest.mark.parametrize("language", NEW_STYLE)
@@ -428,12 +458,18 @@ def test_facts_come_before_warmth(language):
     assert system.index("Facts come first") < system.index("Talk like a relative at home")
 
 
-def test_hindi_keeps_the_live_prompt_because_the_new_rules_made_it_less_accurate():
-    # 29 December, 3 real runs: Hindi with the new rules added "everyone liked it" and turned "learn" into "teach".
+@pytest.mark.parametrize("language", LIVE_STYLE)
+def test_languages_where_the_host_added_something_keep_the_live_prompt(language):
+    # 29 December, 3 real runs per language: only Tamil and Kannada added nothing that was not in the note.
     from app.script import NEW_STYLE_LANGUAGES
 
-    assert "hi-IN" not in NEW_STYLE_LANGUAGES
-    system = build_messages(NOTES, "hi-IN", with_schema=True)[0]["content"]
+    assert language not in NEW_STYLE_LANGUAGES
+    system = build_messages(NOTES, language, with_schema=True)[0]["content"]
     assert "How it should sound" not in system and "Facts come first" not in system
     assert "welcome the family to today's show" in system
-    assert "can stay in English" in system
+
+
+@pytest.mark.parametrize("language", NEW_STYLE)
+def test_a_reaction_is_never_the_last_word_on_its_own(language):
+    system = build_messages(NOTES, language, with_schema=True)[0]["content"]
+    assert 'never end a line with "Look." or "Oh!"' in system

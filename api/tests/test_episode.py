@@ -142,10 +142,15 @@ def test_health():
     assert response.json() == {"status": "ok"}
 
 
-@pytest.mark.parametrize("language", ["hi-IN", "te-IN", "kn-IN", "ml-IN"])
-def test_a_show_in_a_new_language_uses_the_shubh_voice(two_notes, tmp_path, language):
+# Chosen by listening on 29 December (the reviewers found the old voices robotic in ta, te and kn).
+CHOSEN = {"ta-IN": "ishita", "en-IN": "neha_en_latenight", "hi-IN": "priya", "te-IN": "priya",
+          "kn-IN": "neha", "ml-IN": "pooja"}
+
+
+@pytest.mark.parametrize("language", ["ta-IN", "en-IN", "hi-IN", "te-IN", "kn-IN", "ml-IN"])
+def test_a_show_uses_the_voice_chosen_for_its_language(two_notes, tmp_path, language):
     client = FakeSarvam()
     prepared = prepare_notes(client, two_notes, tmp_path / "notes")
     episode = make_episode(client, prepared, language, tmp_path / "out")
     assert episode.mp3_path.exists()
-    assert {(c["language"], c["voice"].speaker) for c in client.speak_calls} == {(language, "shubh")}
+    assert {(c["language"], c["voice"].speaker) for c in client.speak_calls} == {(language, CHOSEN[language])}

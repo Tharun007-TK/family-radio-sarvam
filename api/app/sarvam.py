@@ -93,6 +93,8 @@ class SarvamClient:
             model=voice.model,
             speaker=voice.speaker,
             speech_sample_rate=config.SAMPLE_RATE,
+            pace=voice.pace,
+            temperature=voice.temperature,
         )
         price = config.PRICE_TTS_PER_1000_CHARS.get(voice.model, 3.00)
         self._log_cost("voice", f"{voice.model}, {len(text)} chars", len(text) / 1000 * price)
