@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="16 14 74 74">
-  <!-- The Family Radio coil (the first three arcs of the one coil path), kumkum on turmeric. -->
-  <rect x="16" y="14" width="74" height="74" fill="#FFB81C"/>
-  <path d="M48 50 A9 9 0 0 1 66 50 A18 18 0 0 1 30 50 A27 27 0 0 1 84 50" fill="none" stroke="#D7301F" stroke-width="9"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="16 14 74 74"><rect width="74" height="74" x="16" y="14" fill="#FFB81C"/><path fill="none" stroke="#D7301F" stroke-width="9" d="M48 50 A9 9 0 0 1 66 50 A18 18 0 0 1 30 50 A27 27 0 0 1 84 50"/></svg>
