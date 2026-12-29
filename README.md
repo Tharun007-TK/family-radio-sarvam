@@ -5,12 +5,16 @@ show in each listener's language, keeps everyone's real voice, and suggests who 
 
 Solo entry for the Sarvam Year-End Hackathon, "Call Family More" track.
 
+[![Watch the Family Radio demo video](docs/screenshots/film-thumbnail.png)](https://youtu.be/0VhPNiEC8v4)
+
+[Watch the demo video on YouTube](https://youtu.be/0VhPNiEC8v4)
+
 **For** families split across languages and cities: a grandmother who speaks Tamil, a grandson who
 thinks in English, a cousin in a hostel. Nobody has to type, and nobody has to read English to take part:
 one large red button records a note.
 
 - **Live app:** https://familyradio.vercel.app (open it on a phone)
-- **Demo video:** TODO: add the video link here before submitting
+- **Demo video:** https://youtu.be/0VhPNiEC8v4 (67 seconds, uses a sample family)
 - **Code:** this repository. `api/` is the server, `web/` is the app.
 
 | Home | Today | The show | Who to call |

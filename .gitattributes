@@ -1,0 +1,2 @@
+# GitHub language statistics only: design/ holds exported design files, not app code.
+design/** linguist-documentation
