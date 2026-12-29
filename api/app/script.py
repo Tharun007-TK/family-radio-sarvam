@@ -88,11 +88,19 @@ TAMIL_RULES = (
 # How every show should sound, in every language (29 December: native speakers said the host sounded
 # robotic, most of all in Kannada, then Telugu and Tamil).
 SOUND_RULES = """How it should sound:
+- Facts come first. The host may add warmth, but never a new fact, opinion, praise, result or feeling that is not in the note: not "it was delicious", not "they did a great job", not "they must be proud".
 - Talk like a relative at home telling the family what everyone said today: not a news reader, and not a translation from English. Use the words people really say at home.
 - Short sentences of different lengths. Use commas where a person would pause, and a few exclamation marks where they fit, never on every line.
-- At most one natural reaction per intro, in {lang}, the kind a relative would make (surprise, delight or warmth). Many intros need none.
+- At most one natural reaction per intro, in {lang}, the kind a relative would make, like "oh!" or "look at that!". A reaction never judges or praises what someone did. Many intros need none.
 - Keep everyday English words that families use, like show, voice note, phone, office or call, in English letters.
 - No stock greeting or farewell translated from another language, like "welcome to today's show" or "that's all for today". Start and end the way a relative would."""
+
+# The languages that use SOUND_RULES. Hindi keeps the live prompt word for word: in a real check on
+# 29 December (3 runs per language, script only, the public sample note) Hindi with the new rules changed
+# or added a fact in every run ("everyone liked it", "will teach" for "will learn"), more than its live
+# version did. The other five were as accurate as live or more (Tamil stopped inventing praise).
+NEW_STYLE_LANGUAGES = {"ta-IN", "en-IN", "te-IN", "kn-IN", "ml-IN"}
+LIVE_ENGLISH_WORDS = "Everyday English words that families use, like office or phone, can stay in English. "
 
 LANGUAGE_RULES = {
     "ta-IN": TAMIL_RULES,
@@ -101,7 +109,7 @@ LANGUAGE_RULES = {
     # respectful forms that don't mark gender (Prompt 7A). The examples need a native speaker's check.
     **{code: (
         f"Write in simple, spoken, everyday {name}, the way a family talks at home, never formal or "
-        "literary. "
+        "literary. " + ("" if code in NEW_STYLE_LANGUAGES else LIVE_ENGLISH_WORDS) +
         f"Never guess anyone's gender: use the respectful form for everyone, like {example}."
     ) for code, name, example in (
         ("hi-IN", "Hindi", "उन्होंने बताया or उन्होंने कहा, not वो बोला or वो बोली"),
@@ -147,12 +155,17 @@ def build_schema(note_count: int) -> dict:
 def build_messages(notes: list[NoteForScript], language: str, with_schema: bool) -> list[dict]:
     lang = config.LANGUAGE_NAMES[language]
     n = len(notes)
+    new_style = language in NEW_STYLE_LANGUAGES
+    warmly = "warmly, the way a relative would." if new_style else "warmly."
     if language in CALL_LINES:
-        closing_rule = ("- closing: one or two short sentences that end the show warmly, the way a relative would. Do not suggest a call and "
+        closing_rule = (f"- closing: one or two short sentences that end the show {warmly} Do not suggest a call and "
                         "do not name anyone in it: the app adds the call suggestion right after it.")
     else:
         closing_rule = ("- closing: one or two short sentences that end the show and gently suggest that someone in "
                         "the family calls the person from call_note_number tonight, and why. Suggest only that one person.")
+    sound_block = f"\n{SOUND_RULES.format(lang=lang)}\n" if new_style else ""
+    opening_rule = ("one or two short sentences that start today's show warmly, the way a relative would, with what is in it today."
+                    if new_style else "one or two short sentences that welcome the family to today's show.")
     intro_fields = ", ".join(f"intro_{i}" for i in range(1, n + 1))
     system = f"""You are the host of a tiny radio show for one family. Family members left short voice notes today. You write the host's lines that play between their real recordings. Each recording plays in full, in that person's own voice, right after its intro.
 
@@ -168,12 +181,10 @@ Rules:
 - Never diagnose, give medical advice or sound alarmed. If someone mentions pain or illness, mention it gently and briefly.
 - The whole family hears the same show, so speak to everyone together. In English that is "Someone give <name> a call tonight", never "Call your <name>", where <name> is the person from call_note_number. Never put "your" before a family member's name.
 - Warm, simple and spoken. No headings, lists, emoji, stage directions or sound effects.
-
-{SOUND_RULES.format(lang=lang)}
-
+{sound_block}
 Fields to write:
 - title: in {lang}, one short headline sentence about today, built only from what the notes say, with the speaker's real name.
-- opening: one or two short sentences that start today's show warmly, the way a relative would, with what is in it today.
+- opening: {opening_rule}
 - {intro_fields}: intro_1 introduces note 1, intro_2 introduces note 2, and so on. Each is one or two short sentences that say whose voice comes next and hint at what they talk about. Do not retell the whole note.
 {closing_rule}
 - call_note_number: the number of the note whose speaker would most enjoy or need a call tonight, for example because of good news, a big day, or feeling unwell or lonely.

@@ -400,10 +400,10 @@ def test_the_app_written_call_sentence_has_no_gendered_word(language):
 
 # --- How the host should sound (29 December): native speakers said the host sounds robotic ---
 
-ALL_LANGUAGES = ["ta-IN", "en-IN", "hi-IN", "te-IN", "kn-IN", "ml-IN"]
+NEW_STYLE = ["ta-IN", "en-IN", "te-IN", "kn-IN", "ml-IN"]
 
 
-@pytest.mark.parametrize("language", ALL_LANGUAGES)
+@pytest.mark.parametrize("language", NEW_STYLE)
 def test_every_language_asks_for_a_relative_talking_at_home(language):
     system = build_messages(NOTES, language, with_schema=True)[0]["content"]
     assert "a relative at home" in system and "not a news reader" in system and "not a translation" in system
@@ -413,7 +413,27 @@ def test_every_language_asks_for_a_relative_talking_at_home(language):
     assert "no stock greeting or farewell" in system.lower()
 
 
-@pytest.mark.parametrize("language", ALL_LANGUAGES)
+@pytest.mark.parametrize("language", NEW_STYLE)
 def test_the_opening_no_longer_asks_for_a_welcome_to_the_show(language):
     system = build_messages(NOTES, language, with_schema=True)[0]["content"]
     assert "welcome the family to today's show" not in system
+
+
+@pytest.mark.parametrize("language", NEW_STYLE)
+def test_facts_come_before_warmth(language):
+    # 29 December: with the new sound rules the Tamil host added "they made it superbly!", which Kavi never said.
+    system = build_messages(NOTES, language, with_schema=True)[0]["content"]
+    assert "Facts come first" in system
+    assert "never a new fact, opinion, praise, result or feeling" in system
+    assert system.index("Facts come first") < system.index("Talk like a relative at home")
+
+
+def test_hindi_keeps_the_live_prompt_because_the_new_rules_made_it_less_accurate():
+    # 29 December, 3 real runs: Hindi with the new rules added "everyone liked it" and turned "learn" into "teach".
+    from app.script import NEW_STYLE_LANGUAGES
+
+    assert "hi-IN" not in NEW_STYLE_LANGUAGES
+    system = build_messages(NOTES, "hi-IN", with_schema=True)[0]["content"]
+    assert "How it should sound" not in system and "Facts come first" not in system
+    assert "welcome the family to today's show" in system
+    assert "can stay in English" in system
