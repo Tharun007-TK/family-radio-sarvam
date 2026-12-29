@@ -114,7 +114,7 @@ def rupees(chars: int) -> float:
 
 
 def plan_round1() -> list[tuple[str, str, float]]:
-    return [(lang, speaker, 0.6) for lang in LINES for speaker in voices_for(lang)]
+    return [(lang, speaker, 0.6) for lang in CANDIDATES for speaker in voices_for(lang)]
 
 
 def plan_round2(picks: dict[str, list[str]]) -> list[tuple[str, str, float]]:
