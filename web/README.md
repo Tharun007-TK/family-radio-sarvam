@@ -48,7 +48,7 @@ The API allows `http://localhost:3000` by default.
 2. Set **Root Directory** to `web`. Vercel detects Next.js; keep the default build settings.
 3. Under **Environment Variables**, add `NEXT_PUBLIC_API_URL` = `https://family-radio-sarvam.onrender.com`
    (your Render API address, no slash at the end).
-4. Press **Deploy**. Note the address Vercel gives you, for example `https://family-radio.vercel.app`.
+4. Press **Deploy**. Note the address Vercel gives you, for example `https://<your-app>.vercel.app`.
 5. In Render, open the API service → **Environment** and set `WEB_ORIGINS` to that Vercel address
    (comma-separate several, for example your custom domain too). Save; Render redeploys the API.
    Without this the browser blocks the app's calls to the API.

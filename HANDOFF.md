@@ -268,10 +268,24 @@ secret key never goes in `web/`.
   landing checks (14/14). To undo only these, reset main to `6fa9814`; the whole redesign, `6ac441c`.
 - Phone page is about 5.2 screens long (asked for about 5).
 
+## Added on 29 December: voices, script rules, loudness (live, 18ddb18 and e8831a5)
+- **Host voices**, chosen by listening after native speakers called the old ones robotic: Tamil ishita
+  (pace 0.92), Telugu priya, Kannada neha, Hindi priya, Malayalam pooja (bulbul:v3); English
+  neha_en_latenight (bulbul:v4-flash). All at temperature 0.8. Pace and temperature are now sent.
+- **Script rules:** "talk like a relative" and "facts first" only for Tamil and Kannada. In a check
+  (3 runs per language, script only, Rs 0.27) the other four added things that weren't in the note,
+  so they keep the earlier prompt word for word.
+- **Loudness:** host -2 dB, notes +2 dB, gentle limiter on note peaks. Measured live: host -17.9 to
+  -19.1 LUFS, note -18.3, no clipping, last word not cut off (Tamil, English, Kannada).
+- **Sample show** remade live with these voices. Only show-ta.mp3 and show-en.mp3 are in Git now.
+- **Full live check passed** with new test families (all deleted afterwards): Create, invite link,
+  WhatsApp message, Join, Record (cancelled, nothing sent), past shows, dial by keyboard, Call screen
+  (as a second member), Delete everything, Home sample. Google sign-in opens Google; not completed.
+- Rollback for the voice change: c1760bf.
+
 ## Next things
-1. **Final check (29 Dec):** the full live flow with a brand-new family (about Rs 2), then open every
-   submitted link in a private window, and record the results here.
-2. Set the Render Health Check Path to `/health`.
-3. Record the demo video and add its link to README.md.
-4. Real-phone checks still open: scan the invite QR with a phone camera; a native speaker's view of
-   Hindi, Telugu, Kannada and Malayalam (including the new no-gender rule).
+1. Record the demo video with the new sample audio and add its link to README.md.
+2. Real-phone checks still open: recording a real voice, swiping the dial, Google sign-in to the end,
+   Call now and WhatsApp opening, the installed app on Android, iPhone; scan the invite QR with a
+   phone camera; a native speaker's view of the new voices, and of Hindi and Malayalam at all.
+3. Set the Render Health Check Path to `/health`.

@@ -10,15 +10,16 @@ thinks in English, a cousin in a hostel. Nobody has to type, and nobody has to r
 one large red button records a note.
 
 - **Live app:** https://familyradio.vercel.app (open it on a phone)
-- **Demo video:** TODO: add the link before submitting
+- **Demo video:** TODO: add the video link here before submitting
 - **Code:** this repository. `api/` is the server, `web/` is the app.
 
 | Home | Today | The show | Who to call |
 |---|---|---|---|
 | ![Home page](docs/screenshots/1-home.png) | ![Today: who has spoken](docs/screenshots/2-today.png) | ![The show with the language dial](docs/screenshots/3-show.png) | ![Call suggestion](docs/screenshots/4-call.png) |
 
-Screenshots of the live site at 360 px wide. The app screens use invented sample data (Paati, Selvi,
-Kiran), not a real family.
+Screenshots of the live site at 360 px wide, taken on 29 December. For the app screens the browser
+answered the site's requests with an invented family (Paati, Selvi, Kiran), so no real family and no
+real phone number appears.
 
 ## How it works
 
@@ -59,10 +60,11 @@ The browser talks only to the API. Only the API holds the Sarvam and Supabase ke
 |---|---|---|
 | Voice note to text | **Saaras v4**, `mode="codemix"` | Families mix Tamil and English in one sentence ("project submit பண்ணிட்டேன்"). Codemix keeps both as spoken. Family names are passed as key terms so they are spelled right. |
 | Notes to a host script and a call suggestion | **Sarvam-105B**, chat completions with a strict JSON schema | One request writes the title, the opening, one short intro per note, the closing and who to call. Thinking is off (`reasoning_effort="none"`) to keep it fast and cheap, and `max_tokens` is always set. |
-| Script to the host's voice | **Bulbul v3** for Tamil, Hindi, Telugu, Kannada and Malayalam, **Bulbul v4 Flash** for English | A natural host voice in each show's language. Only the host is synthetic. |
+| Script to the host's voice | **Bulbul v3** for Tamil (ishita), Hindi (priya), Telugu (priya), Kannada (neha) and Malayalam (pooja); **Bulbul v4 Flash** for English (neha_en_latenight). Temperature 0.8; Tamil at pace 0.92. | A natural host voice in each show's language, chosen by listening (see What we learned). Only the host is synthetic. |
 
 The family's own recordings play in the show exactly as they were recorded. They are never re-voiced
-or copied.
+or copied. Only their loudness is matched: in the show, the host is turned down 2 dB and each note up
+2 dB, with a gentle limiter on the note's loudest peaks, so everyone sounds about as loud as the host.
 
 Safety rules in code: the notes are treated as data, never as instructions to the model. The model
 never numbers the notes itself: each note has its own field (`intro_1`, `intro_2`...). The person to
@@ -84,6 +86,15 @@ uses only facts from the notes and never diagnoses or alarms.
 - **First test on the live site.** The free server can take up to a minute to wake. People tapped
   "Create" again while waiting, and each tap made another family. The button now switches off on the
   first tap, and the server answers a repeated request with the same family.
+- **Choose voices by listening, not by guessing.** Native speakers said the first host voices sounded
+  robotic, most of all in Kannada, then Telugu and Tamil. We made short clips of the same line in
+  several Bulbul voices (in the first round named A, B, C, so nobody knew which was which) and picked
+  by ear. A slightly higher temperature (0.8) sounded less flat; the Tamil voice sounded rushed until
+  it was slowed to 0.92.
+- **Facts first.** Asking the host to sound like a relative made one Tamil show add praise that nobody
+  said ("it came out well"). The rule is now: warmth yes, but never a new fact, opinion, praise or
+  feeling. We ran the script 3 times per language on the same note and kept the new rules only where
+  the host added nothing: Tamil and Kannada. The other four languages keep the earlier rules.
 - **Keep the call reason short.** Long reasons filled the Call screen. It is now one sentence, and the
   Call button stays on screen on a small phone.
 
@@ -95,10 +106,11 @@ These steps were run on 28 December 2026 on Windows with Git Bash.
 ```
 cd api
 uv sync
-uv run pytest                      # 265 tests, all with a fake Sarvam client: no credits spent
+uv run pytest                      # 293 tests, all with a fake Sarvam client: no credits spent
 uv run python -m app.cli episode --fake --note "Kiran=any-recording.m4a" --language ta-IN --out out
 ```
-The last command makes `out/episode_ta-IN.mp3` with beeps for the host voice and prints
+The web app has 10 more tests: `cd web && npm test`.
+The last `api` command makes `out/episode_ta-IN.mp3` with beeps for the host voice and prints
 `Estimated Sarvam cost: Rs 0.00`.
 
 **The full app** needs your own Supabase project and Sarvam key:
@@ -152,11 +164,17 @@ Deploying: [api/README.md](api/README.md) (Docker on Render) and [web/README.md]
 ## Known limits
 
 - **Six show languages:** Tamil, English, Hindi, Telugu, Kannada and Malayalam. Tamil and English were
-  tested most. The other four had a short real check of the script: Telugu, Kannada and Malayalam
-  worked 6 of 6 times on the first try; Hindi 2 of 2, but with retries, before the last change. No
-  native speaker has judged them yet. In those four the app writes the call sentence itself, with the name as
-  typed, because the model wrote names in the show's own letters and a wrong name in those letters
-  can't be detected. Notes can be spoken in any language Saaras understands.
+  tested most. Native speakers reviewed Tamil, Telugu and Kannada shows: the host sounded robotic and
+  some words were pronounced strangely, so we changed the voices; they have not yet heard the new
+  ones. **Hindi and Malayalam have not been reviewed by a native speaker.** In our script check, the
+  Malayalam host said "yesterday" when the note said "today". In Hindi, Telugu, Kannada and Malayalam
+  the app writes the call sentence itself, with the name as typed, because the model wrote names in the
+  show's own letters and a wrong name in those letters can't be detected. Notes can be spoken in any
+  language Saaras understands.
+- **The Kannada host often starts with a formal greeting** (ಎಲ್ಲರಿಗೂ ನಮಸ್ಕಾರ, "greetings to all"), more
+  like a radio announcer than a relative, even with the newer rules.
+- **The listening language belongs to the phone, not the family.** If one phone is used for two
+  families, the second family's show starts in the language last chosen for the first one.
 - **The QR code** was checked by decoding screenshots, not yet with a real phone camera.
 - **Notes are up to 30 seconds** (one Saaras request). The recorder stops at 29.
 - **The free server sleeps.** The first request after a quiet spell can take up to a minute; the app
@@ -165,7 +183,8 @@ Deploying: [api/README.md](api/README.md) (Docker on Render) and [web/README.md]
   regions. Reads that don't depend on each other now run at the same time, and a page you come back
   to shows what it had at once while it refreshes. A first visit still takes about a second.
 - **One sample show** on the home page and `/listen`: a real 14-second Tamil note by its owner, who
-  agreed to it, in a Tamil and an English show.
+  agreed to it, in a Tamil and an English show, made on the live site on 29 December with the final
+  voices.
 - **Google's sign-in screen shows the Supabase address** (`….supabase.co`), not "Family Radio";
   showing our own address needs a paid custom domain. The Google app has no logo, because a logo needs
   Google's review, which takes days.
